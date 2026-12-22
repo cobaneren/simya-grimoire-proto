@@ -2,14 +2,14 @@ extends SceneTree
 
 ## Headless smoke test executed locally and in CI before exporting the APK.
 ## Verifies:
-## 1. All 4 base spells + 10 Level 2 spells (14 total) and 18 recipes load cleanly.
-## 2. Order-independent recipe lookup works (fire+water == water+fire).
+## 1. All 22 spells (4 base + 10 Lv 2 + 8 Lv 3) and 18 recipes load cleanly.
+## 2. Order-independent recipe lookup works for Lv 2 and Lv 3.
 ## 3. Run starts paused with StartPickerPanel visible and no spell auto-equipped.
 ## 4. Picking an element equips it, hides StartPickerPanel, and unpauses the game.
 ## 5. Weak and tank enemies spawn inside the arena.
 ## 6. Player moves when directional input is applied via joystick.
-## 7. Debug +1 Level opens LevelUpUI and pauses; buying & merging works end-to-end.
-## 8. All 10 Level 2 spells can be cast/ticked with zero errors.
+## 7. Debug +1 Level opens LevelUpUI and pauses; Lv 2 (1 pt) and Lv 3 (2 pt) merges work.
+## 8. All Level 2 and Level 3 spells cast/tick with zero errors.
 
 var _errors: Array[String] = []
 
@@ -33,11 +33,13 @@ func _run() -> void:
 		quit(1)
 		return
 
-	# 1. Check 4 base + 10 Level 2 spells and 18 recipes
+	# 1. Check all 22 spells + 18 recipes
 	var required_spells: Array[String] = [
 		"fire", "water", "earth", "wind",
 		"fireball", "ice", "rock", "cyclone", "steam",
 		"lava", "flame_wave", "mud", "lightning", "sandstorm",
+		"cold_breeze", "ice_spikes", "meteor", "volcano",
+		"storm_cloud", "fire_tornado", "sun", "swamp",
 	]
 	for sid in required_spells:
 		if spell_registry.get_spell(sid) == null:
@@ -48,11 +50,16 @@ func _run() -> void:
 	if all_recipes.size() != 18:
 		_fail("Expected 18 recipes (10 Lv2 + 8 Lv3), got %d" % all_recipes.size())
 
-	# 2. Order-independent lookup check
+	# 2. Order-independent lookup checks (Lv 2 and Lv 3)
 	var r1 = spell_registry.find_recipe("fire", "water")
 	var r2 = spell_registry.find_recipe("water", "fire")
 	if r1 == null or r2 == null or r1.result_id != "steam" or r2.result_id != "steam":
-		_fail("Order-independent recipe check failed for fire+water -> steam")
+		_fail("Order-independent Lv2 recipe check failed for fire+water -> steam")
+
+	var r3 = spell_registry.find_recipe("ice", "wind")
+	var r4 = spell_registry.find_recipe("wind", "ice")
+	if r3 == null or r4 == null or r3.result_id != "cold_breeze" or r4.result_id != "cold_breeze":
+		_fail("Order-independent Lv3 recipe check failed for ice+wind -> cold_breeze")
 
 	# 3. Load and instantiate Main scene
 	var main_packed := load("res://scenes/main.tscn") as PackedScene
@@ -127,7 +134,7 @@ func _run() -> void:
 		if moved_dist < 5.0:
 			_fail("Player did not move with joystick input (moved %.2f px)" % moved_dist)
 
-	# 8. Level-up + Buy duplicate + Merge Water+Water -> Ice (cost 1 pt)
+	# 8. Level-up + Buy duplicate + Lv2 merge (1 pt) + Lv3 merge (2 pts)
 	var debug_lvl_btn := main_node.get_node_or_null("HUD/TopRight/DebugLevelButton") as Button
 	var level_up_ui := main_node.get_node_or_null("HUD/LevelUpUI") as PanelContainer
 	if debug_lvl_btn == null or level_up_ui == null:
@@ -141,26 +148,44 @@ func _run() -> void:
 		if buy_res != "ok" or game_state.get_active_count() != 2:
 			_fail("Buying duplicate Water failed: %s" % buy_res)
 		game_state.grant_level_up()
-		var merge_res: Dictionary = game_state.merge_slots(
+		var merge2: Dictionary = game_state.merge_slots(
 			{"kind": "active", "index": 0},
 			{"kind": "active", "index": 1}
 		)
-		if not bool(merge_res.get("ok", false)) or str(merge_res.get("result_id", "")) != "ice":
-			_fail("Merge Water+Water -> Ice failed: %s" % str(merge_res))
+		if not bool(merge2.get("ok", false)) or str(merge2.get("result_id", "")) != "ice":
+			_fail("Merge Water+Water -> Ice failed: %s" % str(merge2))
+
+		# Now buy Wind (1 pt), then grant 2 pts and merge Ice+Wind -> Cold Breeze (cost 2 pts)
+		game_state.grant_level_up()
+		if game_state.buy_base_element("wind") != "ok":
+			_fail("Buying Wind failed")
+		game_state.grant_level_up()
+		game_state.grant_level_up()
+		var merge3: Dictionary = game_state.merge_slots(
+			{"kind": "active", "index": 0},
+			{"kind": "active", "index": 1}
+		)
+		if not bool(merge3.get("ok", false)) or str(merge3.get("result_id", "")) != "cold_breeze":
+			_fail("Merge Ice+Wind -> Cold Breeze failed: %s" % str(merge3))
+		if game_state.points != 0:
+			_fail("Expected 0 pts after Lv3 merge (cost 2), got %d" % game_state.points)
+
 		level_up_ui.visible = false
 		paused = false
 
-	# 9. Exercise all 10 Level 2 spells in SpellCaster with zero errors
+	# 9. Exercise all Level 2 and Level 3 spells with zero errors
 	var caster = main_node.get_node_or_null("SpellCaster")
 	if caster == null:
 		_fail("SpellCaster missing")
 	else:
-		var lv2_batches: Array = [
+		var batches: Array = [
 			["fireball", "ice", "rock", "cyclone"],
 			["steam", "lava", "flame_wave", "mud"],
 			["lightning", "sandstorm", "", ""],
+			["cold_breeze", "ice_spikes", "meteor", "volcano"],
+			["storm_cloud", "fire_tornado", "sun", "swamp"],
 		]
-		for batch in lv2_batches:
+		for batch in batches:
 			for i in range(4):
 				game_state.set_slot_spell("active", i, str(batch[i]))
 			caster.reset_cooldowns()

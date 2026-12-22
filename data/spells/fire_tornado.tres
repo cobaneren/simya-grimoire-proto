@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "fire_tornado"
+display_name = "Fire Tornado"
+level = 3
+color = Color(1.0, 0.44, 0.1, 1)
+secondary_color = Color(1.0, 0.86, 0.3, 1)
+shape = "vortex"
+description = "Wanders, pulls and swallows enemies in flame."
+hint = "Wanders and swallows enemies."
+behavior_type = "fire_tornado"
+damage = 12.0
+cooldown = 3.6
+projectile_speed = 135.0
+projectile_radius = 22.0
+projectile_lifetime = 4.8
+range_limit = 600.0
+bounces = 0
+pierce = 0
+knockback = 0.0
+burn_dps = 11.0
+burn_duration = 3.0
+slow_factor = 0.7
+slow_duration = 0.8
+freeze_duration = 0.0
+confuse_duration = 0.0
+area_radius = 138.0
+area_duration = 4.8

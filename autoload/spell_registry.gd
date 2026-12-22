@@ -20,6 +20,15 @@ const SPELL_PATHS: Array[String] = [
 	"res://data/spells/mud.tres",
 	"res://data/spells/lightning.tres",
 	"res://data/spells/sandstorm.tres",
+	# Level 3 synthesized spells (8)
+	"res://data/spells/cold_breeze.tres",
+	"res://data/spells/ice_spikes.tres",
+	"res://data/spells/meteor.tres",
+	"res://data/spells/volcano.tres",
+	"res://data/spells/storm_cloud.tres",
+	"res://data/spells/fire_tornado.tres",
+	"res://data/spells/sun.tres",
+	"res://data/spells/swamp.tres",
 ]
 
 const RECIPE_PATHS: Array[String] = [

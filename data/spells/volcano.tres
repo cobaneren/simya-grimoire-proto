@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "volcano"
+display_name = "Volcano"
+level = 3
+color = Color(0.86, 0.24, 0.1, 1)
+secondary_color = Color(1.0, 0.68, 0.18, 1)
+shape = "volcano"
+description = "Stationary cone that spews molten lava."
+hint = "Stands still and spews molten rock."
+behavior_type = "volcano"
+damage = 18.0
+cooldown = 4.4
+projectile_speed = 0.0
+projectile_radius = 26.0
+projectile_lifetime = 6.2
+range_limit = 520.0
+bounces = 0
+pierce = 0
+knockback = 60.0
+burn_dps = 12.0
+burn_duration = 3.0
+slow_factor = 1.0
+slow_duration = 0.0
+freeze_duration = 0.0
+confuse_duration = 0.0
+area_radius = 190.0
+area_duration = 6.2

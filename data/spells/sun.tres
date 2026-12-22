@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "sun"
+display_name = "Sun"
+level = 3
+color = Color(1.0, 0.84, 0.2, 1)
+secondary_color = Color(1.0, 0.48, 0.12, 1)
+shape = "orbit"
+description = "Orbits the player and continuously melts foes."
+hint = "Orbits close and melts everything."
+behavior_type = "sun_orbit"
+damage = 16.0
+cooldown = 0.35
+projectile_speed = 0.0
+projectile_radius = 26.0
+projectile_lifetime = 0.0
+range_limit = 260.0
+bounces = 0
+pierce = 0
+knockback = 50.0
+burn_dps = 12.0
+burn_duration = 2.5
+slow_factor = 1.0
+slow_duration = 0.0
+freeze_duration = 0.0
+confuse_duration = 0.0
+area_radius = 112.0
+area_duration = 0.0

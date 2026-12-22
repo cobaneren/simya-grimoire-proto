@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "cold_breeze"
+display_name = "Cold Breeze"
+level = 3
+color = Color(0.62, 0.94, 1.0, 1)
+secondary_color = Color(0.95, 1.0, 1.0, 1)
+shape = "cone"
+description = "Freezes everything in a wide cone ahead."
+hint = "Freezing gust chills all ahead."
+behavior_type = "cold_breeze"
+damage = 26.0
+cooldown = 1.9
+projectile_speed = 0.0
+projectile_radius = 22.0
+projectile_lifetime = 0.48
+range_limit = 440.0
+bounces = 0
+pierce = 0
+knockback = 130.0
+burn_dps = 0.0
+burn_duration = 0.0
+slow_factor = 0.45
+slow_duration = 3.0
+freeze_duration = 2.8
+confuse_duration = 0.0
+area_radius = 260.0
+area_duration = 0.48

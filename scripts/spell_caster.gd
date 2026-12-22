@@ -2,7 +2,7 @@ extends Node
 class_name SpellCaster
 
 ## Automatically casts every equipped active spell slot at the nearest enemy
-## (and maintains persistent orbiting spells like Sandstorm).
+## (and maintains persistent orbiting / following spells: Sandstorm, Sun, Storm Cloud).
 
 var player: Player = null
 var enemies_root: Node2D = null
@@ -43,8 +43,15 @@ func _process(delta: float) -> void:
 		var spell_id: String = GameState.active_slots[i]
 		var spell: SpellData = SpellRegistry.get_spell(spell_id)
 
-		# Manage persistent orbiting spells (e.g., Sandstorm)
-		if spell != null and spell.behavior_type == "sandstorm_orbit":
+		# Manage persistent orbiting/following spells (Sandstorm, Sun, Storm Cloud)
+		var is_persistent: bool = (
+			spell != null and (
+				spell.behavior_type == "sandstorm_orbit"
+				or spell.behavior_type == "sun_orbit"
+				or spell.behavior_type == "storm_cloud"
+			)
+		)
+		if is_persistent:
 			if not _orbit_nodes.has(i) or not is_instance_valid(_orbit_nodes[i]):
 				var orbit := SpellEffect.new()
 				orbit.setup_orbit(spell, player, i, enemies_root, fx_root)
@@ -91,17 +98,23 @@ func _cast_spell(spell: SpellData, target: Enemy) -> void:
 	var spawn_pos: Vector2 = player.global_position + dir * (player.radius + 8.0)
 
 	match spell.behavior_type:
-		"cyclone":
+		"cyclone", "fire_tornado":
 			var eff := SpellEffect.new()
 			eff.setup_area(spell, spawn_pos, dir, enemies_root, fx_root)
 			projectiles_root.add_child(eff)
 
-		"steam_cloud", "lava_pool", "mud_pool":
+		"ice_spikes":
+			var mid_pos: Vector2 = player.global_position.lerp(target.global_position, 0.55)
+			var eff := SpellEffect.new()
+			eff.setup_area(spell, mid_pos, dir, enemies_root, fx_root)
+			projectiles_root.add_child(eff)
+
+		"steam_cloud", "lava_pool", "mud_pool", "swamp_pool", "meteor", "volcano":
 			var eff := SpellEffect.new()
 			eff.setup_area(spell, target.global_position, Vector2.ZERO, enemies_root, fx_root)
 			projectiles_root.add_child(eff)
 
-		"flame_wave":
+		"flame_wave", "cold_breeze":
 			var eff := SpellEffect.new()
 			eff.setup_cone(spell, player.global_position, dir, enemies_root, fx_root)
 			projectiles_root.add_child(eff)

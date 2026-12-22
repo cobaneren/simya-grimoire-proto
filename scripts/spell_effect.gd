@@ -1,8 +1,9 @@
 extends Node2D
 class_name SpellEffect
 
-## Modular non-projectile visual & combat effect handler for Level 2 (and future Level 3) spells:
-## cyclone, steam_cloud, lava_pool, mud_pool, flame_wave, lightning_chain, sandstorm_orbit.
+## Modular non-projectile visual & combat effect handler for Level 2 and Level 3 spells:
+## Level 2: cyclone, steam_cloud, lava_pool, mud_pool, flame_wave, lightning_chain, sandstorm_orbit
+## Level 3: cold_breeze, ice_spikes, meteor, volcano, storm_cloud, fire_tornado, sun_orbit, swamp_pool
 
 var spell: SpellData
 var player: Player = null
@@ -21,6 +22,8 @@ var _orbit_angle: float = 0.0
 var _lightning_points: PackedVector2Array = PackedVector2Array()
 var _hit_once_ids: Dictionary = {}
 var _slot_index: int = -1
+var _impact_done: bool = false
+var _wander_timer: float = 0.0
 
 
 func setup_area(data: SpellData, pos: Vector2, move_dir: Vector2, enemies: Node2D, fx: Node2D) -> void:
@@ -33,12 +36,14 @@ func setup_area(data: SpellData, pos: Vector2, move_dir: Vector2, enemies: Node2
 	_duration = data.area_duration if data.area_duration > 0.0 else 3.0
 	enemies_root = enemies
 	fx_root = fx
+	if _mode == "ice_spikes":
+		rotation = _dir.angle() + PI * 0.5
 	queue_redraw()
 
 
 func setup_cone(data: SpellData, origin: Vector2, dir: Vector2, enemies: Node2D, fx: Node2D) -> void:
 	spell = data
-	_mode = "flame_wave"
+	_mode = data.behavior_type
 	global_position = origin
 	_dir = dir.normalized() if dir.length_squared() > 0.001 else Vector2.RIGHT
 	rotation = _dir.angle()
@@ -46,7 +51,8 @@ func setup_cone(data: SpellData, origin: Vector2, dir: Vector2, enemies: Node2D,
 	_duration = data.area_duration if data.area_duration > 0.0 else 0.38
 	enemies_root = enemies
 	fx_root = fx
-	_apply_cone_hits(deg_to_rad(68.0))
+	var half_ang: float = deg_to_rad(72.0 if _mode == "cold_breeze" else 68.0)
+	_apply_cone_hits(half_ang, _mode == "cold_breeze")
 	queue_redraw()
 
 
@@ -63,7 +69,7 @@ func setup_lightning(data: SpellData, origin: Vector2, first_target: Enemy, enem
 
 func setup_orbit(data: SpellData, p: Player, slot_idx: int, enemies: Node2D, fx: Node2D) -> void:
 	spell = data
-	_mode = "sandstorm_orbit"
+	_mode = data.behavior_type
 	player = p
 	_slot_index = slot_idx
 	_radius = data.area_radius if data.area_radius > 0.0 else 96.0
@@ -71,7 +77,7 @@ func setup_orbit(data: SpellData, p: Player, slot_idx: int, enemies: Node2D, fx:
 	enemies_root = enemies
 	fx_root = fx
 	if player != null:
-		global_position = player.global_position
+		global_position = player.global_position + (Vector2(0, -56) if _mode == "storm_cloud" else Vector2.ZERO)
 	queue_redraw()
 
 
@@ -83,16 +89,34 @@ func _physics_process(delta: float) -> void:
 	_elapsed += delta
 	_spin += delta * 6.5
 
-	if _mode == "sandstorm_orbit":
+	# Persistent player-following spells
+	if _mode == "sandstorm_orbit" or _mode == "sun_orbit":
 		if player == null or not is_instance_valid(player):
 			queue_free()
 			return
 		global_position = player.global_position
-		_orbit_angle += delta * 4.6
+		_orbit_angle += delta * (3.2 if _mode == "sun_orbit" else 4.6)
 		_tick_accum += delta
-		if _tick_accum >= 0.22:
+		var interval: float = 0.28 if _mode == "sun_orbit" else 0.22
+		if _tick_accum >= interval:
 			_tick_accum = 0.0
-			_tick_sandstorm_hits()
+			if _mode == "sun_orbit":
+				_tick_sun_hits()
+			else:
+				_tick_sandstorm_hits()
+		queue_redraw()
+		return
+
+	if _mode == "storm_cloud":
+		if player == null or not is_instance_valid(player):
+			queue_free()
+			return
+		var target_pos: Vector2 = player.global_position + Vector2(cos(_elapsed * 1.1) * 44.0, -58.0 + sin(_elapsed * 1.7) * 10.0)
+		global_position = global_position.lerp(target_pos, clampf(delta * 4.5, 0.0, 1.0))
+		_tick_accum += delta
+		if _tick_accum >= spell.cooldown:
+			_tick_accum = 0.0
+			_fire_storm_cloud_bolt()
 		queue_redraw()
 		return
 
@@ -100,33 +124,78 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 
-	if _mode == "cyclone":
-		global_position += _dir * _move_speed * delta
-		_apply_cyclone_pull(delta)
-		_tick_accum += delta
-		if _tick_accum >= 0.35:
-			_tick_accum = 0.0
-			_tick_area_damage(spell.damage, false, true, false, false)
-	elif _mode == "steam_cloud":
-		_tick_accum += delta
-		if _tick_accum >= 0.4:
-			_tick_accum = 0.0
-			_tick_area_damage(spell.damage, false, true, true, false)
-	elif _mode == "lava_pool":
-		_tick_accum += delta
-		if _tick_accum >= 0.4:
-			_tick_accum = 0.0
-			_tick_area_damage(spell.damage, true, true, false, false)
-	elif _mode == "mud_pool":
-		_tick_accum += delta
-		if _tick_accum >= 0.45:
-			_tick_accum = 0.0
-			_tick_area_damage(spell.damage, false, true, false, false)
+	match _mode:
+		"cyclone":
+			global_position += _dir * _move_speed * delta
+			_apply_pull_in_radius(delta, 145.0)
+			_tick_accum += delta
+			if _tick_accum >= 0.35:
+				_tick_accum = 0.0
+				_tick_area_damage(spell.damage, false, true, false, false)
+
+		"fire_tornado":
+			_wander_timer += delta
+			if _wander_timer >= 0.7:
+				_wander_timer = 0.0
+				_dir = _dir.rotated(randf_range(-0.95, 0.95)).normalized()
+			global_position += _dir * _move_speed * delta
+			_apply_pull_in_radius(delta, 185.0)
+			_tick_accum += delta
+			if _tick_accum >= 0.3:
+				_tick_accum = 0.0
+				_tick_area_damage(spell.damage, true, true, false, false)
+
+		"steam_cloud":
+			_tick_accum += delta
+			if _tick_accum >= 0.4:
+				_tick_accum = 0.0
+				_tick_area_damage(spell.damage, false, true, true, false)
+
+		"lava_pool":
+			_tick_accum += delta
+			if _tick_accum >= 0.4:
+				_tick_accum = 0.0
+				_tick_area_damage(spell.damage, true, true, false, false)
+
+		"mud_pool":
+			_tick_accum += delta
+			if _tick_accum >= 0.45:
+				_tick_accum = 0.0
+				_tick_area_damage(spell.damage, false, true, false, false)
+
+		"swamp_pool":
+			_apply_pull_in_radius(delta, 110.0)
+			_tick_accum += delta
+			if _tick_accum >= 0.38:
+				_tick_accum = 0.0
+				_tick_area_damage(spell.damage, false, true, false, true)
+
+		"ice_spikes":
+			_tick_accum += delta
+			if _tick_accum >= 0.25:
+				_tick_accum = 0.0
+				_tick_ice_spikes_wall()
+
+		"meteor":
+			if not _impact_done and _elapsed >= 0.55:
+				_impact_done = true
+				_trigger_meteor_impact()
+			elif _impact_done:
+				_tick_accum += delta
+				if _tick_accum >= 0.42:
+					_tick_accum = 0.0
+					_tick_area_damage(spell.damage * 0.28, true, false, false, false)
+
+		"volcano":
+			_tick_accum += delta
+			if _tick_accum >= 0.65:
+				_tick_accum = 0.0
+				_spew_volcano_lava()
 
 	queue_redraw()
 
 
-func _apply_cyclone_pull(delta: float) -> void:
+func _apply_pull_in_radius(delta: float, strength: float) -> void:
 	if enemies_root == null or not is_instance_valid(enemies_root):
 		return
 	for node in enemies_root.get_children():
@@ -136,7 +205,7 @@ func _apply_cyclone_pull(delta: float) -> void:
 		if enemy.is_dead():
 			continue
 		if global_position.distance_to(enemy.global_position) <= _radius + enemy.radius:
-			enemy.apply_pull(global_position, 145.0, delta)
+			enemy.apply_pull(global_position, strength, delta)
 
 
 func _tick_area_damage(dmg: float, do_burn: bool, do_slow: bool, do_confuse: bool, do_pin: bool) -> void:
@@ -157,7 +226,7 @@ func _tick_area_damage(dmg: float, do_burn: bool, do_slow: bool, do_confuse: boo
 			if do_confuse and spell.confuse_duration > 0.0:
 				enemy.apply_confuse(spell.confuse_duration)
 			if do_pin:
-				enemy.apply_pin(0.6)
+				enemy.apply_pin(0.75)
 
 
 func _tick_sandstorm_hits() -> void:
@@ -181,7 +250,100 @@ func _tick_sandstorm_hits() -> void:
 			enemy.apply_slow(spell.slow_factor, spell.slow_duration)
 
 
-func _apply_cone_hits(half_angle: float) -> void:
+func _tick_sun_hits() -> void:
+	if enemies_root == null or not is_instance_valid(enemies_root):
+		return
+	for node in enemies_root.get_children():
+		if not (node is Enemy) or not is_instance_valid(node):
+			continue
+		var enemy: Enemy = node as Enemy
+		if enemy.is_dead():
+			continue
+		if global_position.distance_to(enemy.global_position) <= _radius + enemy.radius:
+			enemy.take_damage(spell.damage)
+			enemy.apply_burn(spell.burn_dps, spell.burn_duration)
+
+
+func _fire_storm_cloud_bolt() -> void:
+	var first: Enemy = _find_next_chain_enemy(global_position, _radius)
+	if first == null:
+		return
+	var bolt := SpellEffect.new()
+	bolt.setup_lightning(spell, global_position, first, enemies_root, fx_root)
+	get_parent().add_child(bolt)
+
+
+func _tick_ice_spikes_wall() -> void:
+	if enemies_root == null or not is_instance_valid(enemies_root):
+		return
+	var half_len: float = _radius * 0.6
+	for node in enemies_root.get_children():
+		if not (node is Enemy) or not is_instance_valid(node):
+			continue
+		var enemy: Enemy = node as Enemy
+		if enemy.is_dead():
+			continue
+		var local_p: Vector2 = to_local(enemy.global_position)
+		if absf(local_p.x) <= half_len + enemy.radius and absf(local_p.y) <= 26.0 + enemy.radius:
+			enemy.take_damage(spell.damage)
+			enemy.apply_slow(spell.slow_factor, spell.slow_duration)
+			enemy.apply_pin(0.45)
+			# Gently push enemies out of the wall perpendicular to the barrier
+			var sign_y: float = 1.0 if local_p.y >= 0.0 else -1.0
+			var world_push: Vector2 = global_transform.basis_xform(Vector2(0, sign_y)).normalized()
+			enemy.apply_knockback(world_push * spell.knockback)
+
+
+func _trigger_meteor_impact() -> void:
+	if fx_root != null and is_instance_valid(fx_root):
+		var b1 := SpellBurst.new()
+		b1.setup_ring(global_position, spell.color, 18.0, _radius * 1.15, 0.36)
+		fx_root.add_child(b1)
+		var b2 := SpellBurst.new()
+		b2.setup_ring(global_position, spell.secondary_color, 10.0, _radius * 0.85, 0.25)
+		fx_root.add_child(b2)
+	if enemies_root == null or not is_instance_valid(enemies_root):
+		return
+	for node in enemies_root.get_children():
+		if not (node is Enemy) or not is_instance_valid(node):
+			continue
+		var enemy: Enemy = node as Enemy
+		if enemy.is_dead():
+			continue
+		var d: float = global_position.distance_to(enemy.global_position)
+		if d <= _radius + enemy.radius:
+			enemy.take_damage(spell.damage)
+			enemy.apply_burn(spell.burn_dps, spell.burn_duration)
+			var push_dir: Vector2 = (enemy.global_position - global_position).normalized()
+			if push_dir.length_squared() < 0.01:
+				push_dir = Vector2.RIGHT
+			enemy.apply_knockback(push_dir * spell.knockback)
+
+
+func _spew_volcano_lava() -> void:
+	var target_dir: Vector2 = Vector2(cos(randf() * TAU), sin(randf() * TAU))
+	var splash_pos: Vector2 = global_position + target_dir * randf_range(55.0, _radius)
+	if fx_root != null and is_instance_valid(fx_root):
+		var line := SpellBurst.new()
+		line.setup_line(global_position, splash_pos, spell.secondary_color, 0.22)
+		fx_root.add_child(line)
+		var ring := SpellBurst.new()
+		ring.setup_ring(splash_pos, spell.color, 8.0, 56.0, 0.32)
+		fx_root.add_child(ring)
+	if enemies_root == null or not is_instance_valid(enemies_root):
+		return
+	for node in enemies_root.get_children():
+		if not (node is Enemy) or not is_instance_valid(node):
+			continue
+		var enemy: Enemy = node as Enemy
+		if enemy.is_dead():
+			continue
+		if enemy.global_position.distance_to(splash_pos) <= 58.0 + enemy.radius:
+			enemy.take_damage(spell.damage)
+			enemy.apply_burn(spell.burn_dps, spell.burn_duration)
+
+
+func _apply_cone_hits(half_angle: float, do_freeze: bool) -> void:
 	if enemies_root == null or not is_instance_valid(enemies_root):
 		return
 	for node in enemies_root.get_children():
@@ -199,6 +361,9 @@ func _apply_cone_hits(half_angle: float) -> void:
 			if angle_diff > half_angle:
 				continue
 		enemy.take_damage(spell.damage)
+		if do_freeze and spell.freeze_duration > 0.0:
+			enemy.apply_freeze(spell.freeze_duration)
+			enemy.apply_slow(spell.slow_factor, spell.slow_duration)
 		if spell.burn_duration > 0.0:
 			enemy.apply_burn(spell.burn_dps, spell.burn_duration)
 		if spell.knockback > 0.0 and dist > 1.0:
@@ -220,7 +385,6 @@ func _build_lightning_chain(first_target: Enemy, max_jumps: int) -> void:
 		_hit_once_ids[current_target.get_instance_id()] = true
 		var target_world: Vector2 = current_target.global_position
 
-		# Add 2 jagged midpoint segments for crisp lightning feel
 		var seg_vec: Vector2 = target_world - last_world
 		var perp: Vector2 = Vector2(-seg_vec.y, seg_vec.x).normalized()
 		var p1: Vector2 = last_world + seg_vec * 0.35 + perp * randf_range(-16.0, 16.0)
@@ -279,6 +443,16 @@ func _draw() -> void:
 				var start_a: float = _spin * (1.0 + ring_idx * 0.3) + ring_idx * 1.4
 				draw_arc(Vector2.ZERO, rr, start_a, start_a + PI * 1.35, 24, Color(c.r, c.g, c.b, (0.85 - ring_idx * 0.18) * fade), 4.0, true)
 
+		"fire_tornado":
+			var c: Color = spell.color
+			var sc: Color = spell.secondary_color
+			draw_circle(Vector2.ZERO, _radius, Color(c.r, c.g, c.b, 0.20 * fade))
+			for ring_idx in range(4):
+				var rr: float = _radius * (0.28 + ring_idx * 0.22)
+				var start_a: float = _spin * (1.35 + ring_idx * 0.25) + ring_idx * 1.1
+				var col: Color = sc if ring_idx % 2 == 0 else c
+				draw_arc(Vector2.ZERO, rr, start_a, start_a + PI * 1.4, 24, Color(col.r, col.g, col.b, (0.95 - ring_idx * 0.15) * fade), 5.5, true)
+
 		"steam_cloud":
 			var c: Color = spell.color
 			draw_circle(Vector2.ZERO, _radius, Color(c.r, c.g, c.b, 0.26 * fade))
@@ -295,23 +469,26 @@ func _draw() -> void:
 			draw_arc(Vector2.ZERO, _radius, 0.0, TAU, 36, Color(sc.r, sc.g, sc.b, 0.85 * fade), 4.0, true)
 			var pulse: float = 0.72 + 0.2 * sin(_elapsed * 7.0)
 			draw_circle(Vector2.ZERO, _radius * pulse * 0.65, Color(sc.r, sc.g, sc.b, 0.28 * fade))
-			for i in range(4):
-				var a: float = i * (TAU / 4.0) + _elapsed * 0.5
-				var bp: Vector2 = Vector2(cos(a), sin(a)) * (_radius * 0.5)
-				draw_circle(bp, 6.0 + 3.0 * sin(_elapsed * 6.0 + i), Color(1.0, 0.82, 0.25, 0.75 * fade))
 
 		"mud_pool":
 			var c: Color = spell.color
 			var sc: Color = spell.secondary_color
 			draw_circle(Vector2.ZERO, _radius, Color(c.r, c.g, c.b, 0.44 * fade))
 			draw_arc(Vector2.ZERO, _radius, 0.0, TAU, 40, Color(sc.r, sc.g, sc.b, 0.75 * fade), 4.0, true)
-			for i in range(6):
-				var a: float = i * (TAU / 6.0)
-				var bp: Vector2 = Vector2(cos(a), sin(a)) * (_radius * 0.58)
-				draw_circle(bp, 10.0, Color(0.32, 0.24, 0.15, 0.4 * fade))
 
-		"flame_wave":
-			var half_ang: float = deg_to_rad(68.0)
+		"swamp_pool":
+			var c: Color = spell.color
+			var sc: Color = spell.secondary_color
+			draw_circle(Vector2.ZERO, _radius, Color(c.r, c.g, c.b, 0.52 * fade))
+			draw_arc(Vector2.ZERO, _radius, 0.0, TAU, 44, Color(sc.r, sc.g, sc.b, 0.82 * fade), 5.0, true)
+			draw_circle(Vector2.ZERO, _radius * 0.38, Color(0.14, 0.24, 0.14, 0.58 * fade))
+			for i in range(6):
+				var a: float = i * (TAU / 6.0) + _elapsed * 0.4
+				var bp: Vector2 = Vector2(cos(a), sin(a)) * (_radius * 0.58)
+				draw_circle(bp, 7.0 + 3.0 * sin(_elapsed * 5.0 + i), Color(sc.r, sc.g, sc.b, 0.65 * fade))
+
+		"flame_wave", "cold_breeze":
+			var half_ang: float = deg_to_rad(72.0 if _mode == "cold_breeze" else 68.0)
 			var progress: float = clampf(_elapsed / maxf(0.05, _duration), 0.0, 1.0)
 			var reach: float = _radius * (0.45 + 0.55 * progress)
 			var pts := PackedVector2Array([Vector2.ZERO])
@@ -324,7 +501,54 @@ func _draw() -> void:
 			for i in range(steps + 1):
 				var a: float = lerpf(-half_ang, half_ang, float(i) / float(steps))
 				outer_pts.append(Vector2(cos(a), sin(a)) * reach)
-			draw_polyline(outer_pts, Color(spell.secondary_color.r, spell.secondary_color.g, spell.secondary_color.b, 0.9 * fade), 6.0, true)
+			draw_polyline(outer_pts, Color(spell.secondary_color.r, spell.secondary_color.g, spell.secondary_color.b, 0.92 * fade), 6.0, true)
+
+		"ice_spikes":
+			var half_len: float = _radius * 0.6
+			var count: int = 5
+			for i in range(count):
+				var x: float = lerpf(-half_len, half_len, float(i) / float(count - 1))
+				var h: float = 28.0 if i % 2 == 0 else 22.0
+				var tri := PackedVector2Array([
+					Vector2(x - 14.0, 12.0),
+					Vector2(x, -h),
+					Vector2(x + 14.0, 12.0),
+				])
+				draw_colored_polygon(tri, Color(spell.color.r, spell.color.g, spell.color.b, 0.92 * fade))
+				var outline := tri.duplicate()
+				outline.append(tri[0])
+				draw_polyline(outline, Color(spell.secondary_color.r, spell.secondary_color.g, spell.secondary_color.b, 0.95 * fade), 2.5, true)
+
+		"meteor":
+			if not _impact_done:
+				var t: float = clampf(_elapsed / 0.55, 0.0, 1.0)
+				draw_arc(Vector2.ZERO, _radius, 0.0, TAU, 36, Color(spell.color.r, spell.color.g, spell.color.b, 0.75), 3.0, true)
+				draw_circle(Vector2.ZERO, _radius * t, Color(spell.color.r, spell.color.g, spell.color.b, 0.16))
+				var rock_pos: Vector2 = Vector2(0, -260.0 * (1.0 - t))
+				draw_circle(rock_pos, 26.0, spell.color)
+				draw_circle(rock_pos + Vector2(-4, -4), 13.0, spell.secondary_color)
+			else:
+				# Burning crater
+				draw_circle(Vector2.ZERO, _radius * 0.78, Color(0.24, 0.12, 0.08, 0.55 * fade))
+				draw_circle(Vector2.ZERO, _radius * 0.56, Color(spell.color.r, spell.color.g, spell.color.b, 0.35 * fade))
+				draw_arc(Vector2.ZERO, _radius * 0.78, 0.0, TAU, 36, Color(spell.secondary_color.r, spell.secondary_color.g, spell.secondary_color.b, 0.8 * fade), 4.0, true)
+
+		"volcano":
+			var outer := PackedVector2Array([
+				Vector2(-32, 24), Vector2(-18, -22), Vector2(18, -22), Vector2(32, 24)
+			])
+			draw_colored_polygon(outer, Color(0.32, 0.22, 0.18, 0.95 * fade))
+			var outline := outer.duplicate()
+			outline.append(outer[0])
+			draw_polyline(outline, Color(0.62, 0.44, 0.34, 0.9 * fade), 3.0, true)
+			draw_circle(Vector2(0, -20), 14.0, Color(spell.color.r, spell.color.g, spell.color.b, 0.95 * fade))
+			draw_circle(Vector2(0, -20), 7.5, Color(spell.secondary_color.r, spell.secondary_color.g, spell.secondary_color.b, 0.95 * fade))
+
+		"storm_cloud":
+			draw_circle(Vector2(-18, 0), 22.0, Color(0.32, 0.40, 0.62, 0.92))
+			draw_circle(Vector2(18, 2), 20.0, Color(0.36, 0.44, 0.68, 0.92))
+			draw_circle(Vector2(0, -8), 26.0, Color(0.46, 0.58, 0.86, 0.95))
+			draw_arc(Vector2(0, -4), 28.0, 0.0, TAU, 24, Color(spell.secondary_color.r, spell.secondary_color.g, spell.secondary_color.b, 0.45), 2.5, true)
 
 		"lightning_chain":
 			if _lightning_points.size() >= 2:
@@ -345,3 +569,14 @@ func _draw() -> void:
 				var p2: Vector2 = blade_pos - tangent * 12.0 + blade_pos.normalized() * 10.0
 				var p3: Vector2 = blade_pos - tangent * 12.0 - blade_pos.normalized() * 10.0
 				draw_colored_polygon(PackedVector2Array([p1, p2, p3]), c)
+
+		"sun_orbit":
+			var c: Color = spell.color
+			var sc: Color = spell.secondary_color
+			var pulse: float = 0.92 + 0.08 * sin(_elapsed * 9.0)
+			draw_circle(Vector2.ZERO, _radius * pulse, Color(sc.r, sc.g, sc.b, 0.16))
+			draw_arc(Vector2.ZERO, _radius * pulse, 0.0, TAU, 48, Color(c.r, c.g, c.b, 0.52), 3.0, true)
+			var sun_pos: Vector2 = Vector2(cos(_orbit_angle), sin(_orbit_angle)) * (_radius * 0.72)
+			draw_circle(sun_pos, 24.0, Color(sc.r, sc.g, sc.b, 0.85))
+			draw_circle(sun_pos, 17.0, c)
+			draw_circle(sun_pos, 9.0, Color(1.0, 0.98, 0.85))

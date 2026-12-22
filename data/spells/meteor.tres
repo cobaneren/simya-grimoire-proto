@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "meteor"
+display_name = "Meteor"
+level = 3
+color = Color(1.0, 0.28, 0.1, 1)
+secondary_color = Color(1.0, 0.82, 0.28, 1)
+shape = "meteor"
+description = "Falls from above and leaves a burning crater."
+hint = "Falls from above, leaves a crater."
+behavior_type = "meteor"
+damage = 48.0
+cooldown = 2.8
+projectile_speed = 0.0
+projectile_radius = 26.0
+projectile_lifetime = 4.2
+range_limit = 620.0
+bounces = 0
+pierce = 0
+knockback = 220.0
+burn_dps = 14.0
+burn_duration = 3.5
+slow_factor = 1.0
+slow_duration = 0.0
+freeze_duration = 0.0
+confuse_duration = 0.0
+area_radius = 125.0
+area_duration = 4.2

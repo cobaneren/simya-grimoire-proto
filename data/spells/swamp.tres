@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "swamp"
+display_name = "Swamp"
+level = 3
+color = Color(0.28, 0.48, 0.28, 1)
+secondary_color = Color(0.52, 0.72, 0.42, 1)
+shape = "pool"
+description = "Deep bog that swallows and pins enemies."
+hint = "Deep bog swallows and pins foes."
+behavior_type = "swamp_pool"
+damage = 9.0
+cooldown = 3.5
+projectile_speed = 0.0
+projectile_radius = 24.0
+projectile_lifetime = 5.2
+range_limit = 560.0
+bounces = 0
+pierce = 0
+knockback = 0.0
+burn_dps = 0.0
+burn_duration = 0.0
+slow_factor = 0.25
+slow_duration = 1.6
+freeze_duration = 0.0
+confuse_duration = 0.0
+area_radius = 148.0
+area_duration = 5.2
