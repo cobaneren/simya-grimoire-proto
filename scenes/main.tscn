@@ -6,10 +6,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/virtual_joystick.tscn" id="4_joy"]
 [ext_resource type="Script" path="res://scripts/spell_caster.gd" id="5_caster"]
 [ext_resource type="PackedScene" path="res://scenes/ui/level_up_ui.tscn" id="6_lui"]
-[ext_resource type="Shader" path="res://shaders/fog_vignette.gdshader" id="7_fog"]
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_fog"]
-shader = ExtResource("7_fog")
+[ext_resource type="Script" path="res://scripts/atmosphere_layer.gd" id="7_atmo"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -32,15 +29,7 @@ script = ExtResource("5_caster")
 
 [node name="Atmosphere" type="CanvasLayer" parent="."]
 layer = 0
-
-[node name="FogVignette" type="ColorRect" parent="Atmosphere"]
-material = SubResource("ShaderMaterial_fog")
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
+script = ExtResource("7_atmo")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 process_mode = 3
