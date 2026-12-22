@@ -10,4 +10,4 @@ A small Godot 4.8 (GDScript) landscape bullet-heaven roguelite prototype built t
   - `DEBUG: +1 Level` button stub in the top-right corner
 
 ## Android Debug APK
-Every push to `main` builds a debug APK with **Godot 4.8-stable** via GitHub Actions, increments `version/code` using `github.run_number`, signs with the fixed debug keystore stored in GitHub Actions secrets, and uploads the APK to the **`latest`** GitHub Release.
+Every push to `main` runs the headless smoke test, builds a debug APK with **Godot 4.8-stable** via GitHub Actions, increments `version/code` using `github.run_number`, signs with the fixed debug keystore stored in GitHub Actions secrets, and publishes a **new GitHub Release** with a unique tag (`v0.1.<run_number>`) for easy updates via Obtainium.

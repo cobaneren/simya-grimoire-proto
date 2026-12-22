@@ -150,18 +150,18 @@ jobs:
           path: build/${{ env.APK_NAME }}
           if-no-files-found: error
 
-      - name: Publish APK to GitHub Release (latest)
+      - name: Publish APK to versioned GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="latest"
-          TITLE="Simya Grimoire Prototype (Build #${{ github.run_number }})"
-          NOTES="Latest Android debug APK (v0.1.${{ github.run_number }}, commit ${{ github.sha }}). Signed with the fixed debug keystore so it installs directly over the previous build."
+          TAG="v0.1.${{ github.run_number }}"
+          TITLE="Simya Grimoire ${TAG}"
+          NOTES="Android debug APK (${TAG}, versionCode=${{ github.run_number }}, commit ${{ github.sha }}). Signed with the fixed debug keystore so it installs directly over the previous build."
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "build/${APK_NAME}" --clobber
-            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
             gh release create "$TAG" "build/${APK_NAME}" --title "$TITLE" --notes "$NOTES" --latest
           fi
