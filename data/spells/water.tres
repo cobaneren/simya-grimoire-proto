@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "water"
+display_name = "Water"
+level = 1
+color = Color(0.24, 0.68, 1, 1)
+secondary_color = Color(0.75, 0.93, 1, 1)
+shape = "drop"
+description = "Slows and bounces between enemies (2 bounces)."
+hint = "Flowing bolt that ricochets."
+behavior_type = "water_bolt"
+damage = 9.0
+cooldown = 1.15
+projectile_speed = 400.0
+projectile_radius = 10.0
+projectile_lifetime = 2.5
+range_limit = 640.0
+bounces = 2
+slow_factor = 0.55
+slow_duration = 2.5

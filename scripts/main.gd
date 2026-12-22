@@ -1,6 +1,6 @@
 extends Node2D
 
-## Main prototype scene controller (Step 1: movement & enemies).
+## Main prototype scene controller (Step 2: 4 base spells + auto-cast + temp debug equip buttons).
 
 const ENEMY_SCENE := preload("res://scenes/entities/enemy.tscn")
 
@@ -12,21 +12,31 @@ const TANK_RESPAWN_DELAY := 4.0
 
 @onready var arena_bg: ArenaBackground = $ArenaBg
 @onready var enemies_root: Node2D = $Enemies
+@onready var projectiles_root: Node2D = $Projectiles
+@onready var fx_root: Node2D = $FX
 @onready var player: Player = $Player
 @onready var camera: Camera2D = $Player/Camera2D
+@onready var spell_caster: SpellCaster = $SpellCaster
+
 @onready var hp_bar: ProgressBar = $HUD/TopLeft/VBox/HPBar
 @onready var hp_label: Label = $HUD/TopLeft/VBox/HPBar/HPLabel
 @onready var info_label: Label = $HUD/TopLeft/VBox/InfoLabel
+@onready var active_slots_label: Label = $HUD/TopLeft/VBox/ActiveSlotsLabel
 @onready var debug_level_btn: Button = $HUD/TopRight/DebugLevelButton
 @onready var toast_label: Label = $HUD/ToastLabel
 @onready var joystick: VirtualJoystick = $HUD/VirtualJoystick
 @onready var game_over_panel: PanelContainer = $HUD/GameOverPanel
 @onready var restart_button: Button = $HUD/GameOverPanel/VBox/RestartButton
 
-var level: int = 1
+@onready var fire_btn: Button = $HUD/DebugEquipBar/Buttons/FireBtn
+@onready var water_btn: Button = $HUD/DebugEquipBar/Buttons/WaterBtn
+@onready var earth_btn: Button = $HUD/DebugEquipBar/Buttons/EarthBtn
+@onready var wind_btn: Button = $HUD/DebugEquipBar/Buttons/WindBtn
+
 var _weak_respawn_queue: Array[float] = []
 var _tank_respawn_queue: Array[float] = []
 var _toast_timer: float = 0.0
+var _debug_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -39,7 +49,8 @@ func _ready() -> void:
 	player.hp_changed.connect(_on_player_hp_changed)
 	player.died.connect(_on_player_died)
 
-	# Keep camera smoothly inside the arena edges
+	spell_caster.setup(player, enemies_root, projectiles_root, fx_root)
+
 	camera.limit_left = int(-ARENA_HALF_SIZE.x - 80.0)
 	camera.limit_right = int(ARENA_HALF_SIZE.x + 80.0)
 	camera.limit_top = int(-ARENA_HALF_SIZE.y - 80.0)
@@ -50,9 +61,26 @@ func _ready() -> void:
 	game_over_panel.visible = false
 	toast_label.visible = false
 
+	_debug_buttons = {
+		"fire": fire_btn,
+		"water": water_btn,
+		"earth": earth_btn,
+		"wind": wind_btn,
+	}
+	for spell_id in _debug_buttons.keys():
+		var btn: Button = _debug_buttons[spell_id]
+		btn.pressed.connect(_on_debug_equip_pressed.bind(spell_id))
+
+	GameState.slots_changed.connect(_update_slots_ui)
+	GameState.stats_changed.connect(_update_info_label)
+
+	GameState.reset_run()
+	GameState.equip_or_toggle_debug_spell("fire")
+
 	_on_player_hp_changed(player.current_hp, player.max_hp)
 	_spawn_initial_enemies()
 	_update_info_label()
+	_update_slots_ui()
 
 
 func _process(delta: float) -> void:
@@ -76,6 +104,10 @@ func _tick_respawn_queue(queue: Array[float], delta: float, kind: Enemy.EnemyKin
 
 func _spawn_initial_enemies() -> void:
 	for child in enemies_root.get_children():
+		child.queue_free()
+	for child in projectiles_root.get_children():
+		child.queue_free()
+	for child in fx_root.get_children():
 		child.queue_free()
 	_weak_respawn_queue.clear()
 	_tank_respawn_queue.clear()
@@ -105,7 +137,6 @@ func _pick_spawn_position(kind: Enemy.EnemyKind) -> Vector2:
 		)
 		if pos.distance_to(player.global_position) >= min_dist:
 			return pos
-	# Fallback opposite corner
 	var dir := -player.global_position.normalized()
 	if dir.length_squared() < 0.01:
 		dir = Vector2.RIGHT
@@ -135,33 +166,68 @@ func _on_player_died() -> void:
 
 
 func _on_debug_level_pressed() -> void:
-	level += 1
-	_update_info_label()
-	_show_toast("Level %d  (Level-Up UI arrives in Step 3)" % level)
+	GameState.grant_level_up()
+	_show_toast("Level %d  (Level-Up UI arrives in Step 3)" % GameState.level)
+
+
+func _on_debug_equip_pressed(spell_id: String) -> void:
+	var result := GameState.equip_or_toggle_debug_spell(spell_id)
+	var spell := SpellRegistry.get_spell(spell_id)
+	var label := spell.display_name if spell != null else spell_id
+	if result == "equipped":
+		_show_toast("Equipped %s" % label)
+	elif result == "removed":
+		_show_toast("Removed %s" % label)
+	else:
+		_show_toast("All 4 active slots are full")
 
 
 func _on_restart_pressed() -> void:
 	get_tree().paused = false
 	game_over_panel.visible = false
-	level = 1
+	GameState.reset_run()
+	GameState.equip_or_toggle_debug_spell("fire")
 	player.reset_for_run()
+	spell_caster.reset_cooldowns()
 	_spawn_initial_enemies()
 	_update_info_label()
+	_update_slots_ui()
 
 
 func _show_toast(message: String) -> void:
 	toast_label.text = message
 	toast_label.visible = true
-	_toast_timer = 2.0
+	_toast_timer = 1.8
 
 
 func _update_info_label() -> void:
 	var weak_count := 0
 	var tank_count := 0
 	for node in enemies_root.get_children():
-		if node is Enemy and is_instance_valid(node):
+		if node is Enemy and is_instance_valid(node) and not (node as Enemy).is_dead():
 			if (node as Enemy).kind == Enemy.EnemyKind.TANK:
 				tank_count += 1
 			else:
 				weak_count += 1
-	info_label.text = "Level: %d   |   Enemies: %d weak, %d tank" % [level, weak_count, tank_count]
+	info_label.text = "Level: %d   |   Enemies: %d weak, %d tank" % [GameState.level, weak_count, tank_count]
+
+
+func _update_slots_ui() -> void:
+	var parts: Array[String] = []
+	for i in range(GameState.MAX_ACTIVE_SLOTS):
+		var sid := GameState.active_slots[i]
+		if sid == "":
+			parts.append("[ - ]")
+		else:
+			var s := SpellRegistry.get_spell(sid)
+			parts.append("[ %s ]" % (s.display_name if s != null else sid))
+	active_slots_label.text = "Active: " + " ".join(parts)
+
+	for sid in _debug_buttons.keys():
+		var btn: Button = _debug_buttons[sid]
+		var s := SpellRegistry.get_spell(sid)
+		var name_text := s.display_name if s != null else sid
+		if GameState.has_active_spell(sid):
+			btn.text = "✓ " + name_text
+		else:
+			btn.text = name_text

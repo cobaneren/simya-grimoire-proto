@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/arena_bg.gd" id="2_arena"]
 [ext_resource type="PackedScene" path="res://scenes/entities/player.tscn" id="3_player"]
 [ext_resource type="PackedScene" path="res://scenes/ui/virtual_joystick.tscn" id="4_joy"]
+[ext_resource type="Script" path="res://scripts/spell_caster.gd" id="5_caster"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -13,7 +14,14 @@ script = ExtResource("2_arena")
 
 [node name="Enemies" type="Node2D" parent="."]
 
+[node name="Projectiles" type="Node2D" parent="."]
+
+[node name="FX" type="Node2D" parent="."]
+
 [node name="Player" parent="." instance=ExtResource("3_player")]
+
+[node name="SpellCaster" type="Node" parent="."]
+script = ExtResource("5_caster")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 process_mode = 3
@@ -22,8 +30,8 @@ process_mode = 3
 anchors_preset = 0
 offset_left = 18.0
 offset_top = 16.0
-offset_right = 380.0
-offset_bottom = 96.0
+offset_right = 460.0
+offset_bottom = 130.0
 
 [node name="VBox" type="VBoxContainer" parent="HUD/TopLeft"]
 layout_mode = 2
@@ -50,6 +58,12 @@ vertical_alignment = 1
 layout_mode = 2
 text = "Level: 1   |   Enemies: 0 weak, 0 tank"
 
+[node name="ActiveSlotsLabel" type="Label" parent="HUD/TopLeft/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.9, 0.65, 1)
+theme_override_font_sizes/font_size = 14
+text = "Active: [ - ] [ - ] [ - ] [ - ]"
+
 [node name="ControlsHint" type="Label" parent="HUD/TopLeft/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.8, 0.9, 0.72)
@@ -71,14 +85,60 @@ custom_minimum_size = Vector2(180, 44)
 layout_mode = 2
 text = "DEBUG: +1 Level"
 
+[node name="DebugEquipBar" type="VBoxContainer" parent="HUD"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -410.0
+offset_top = -86.0
+offset_right = -18.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/separation = 4
+
+[node name="Label" type="Label" parent="HUD/DebugEquipBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.88, 0.95, 0.78)
+theme_override_font_sizes/font_size = 12
+text = "TEMP DEBUG: Toggle Base Spells (Step 2)"
+horizontal_alignment = 2
+
+[node name="Buttons" type="HBoxContainer" parent="HUD/DebugEquipBar"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="FireBtn" type="Button" parent="HUD/DebugEquipBar/Buttons"]
+custom_minimum_size = Vector2(90, 42)
+layout_mode = 2
+text = "Fire"
+
+[node name="WaterBtn" type="Button" parent="HUD/DebugEquipBar/Buttons"]
+custom_minimum_size = Vector2(90, 42)
+layout_mode = 2
+text = "Water"
+
+[node name="EarthBtn" type="Button" parent="HUD/DebugEquipBar/Buttons"]
+custom_minimum_size = Vector2(90, 42)
+layout_mode = 2
+text = "Earth"
+
+[node name="WindBtn" type="Button" parent="HUD/DebugEquipBar/Buttons"]
+custom_minimum_size = Vector2(90, 42)
+layout_mode = 2
+text = "Wind"
+
 [node name="ToastLabel" type="Label" parent="HUD"]
 visible = false
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -220.0
+offset_left = -240.0
 offset_top = 24.0
-offset_right = 220.0
+offset_right = 240.0
 offset_bottom = 60.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(1, 0.92, 0.55, 1)

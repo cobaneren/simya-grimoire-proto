@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "wind"
+display_name = "Wind"
+level = 1
+color = Color(0.45, 0.94, 0.72, 1)
+secondary_color = Color(0.86, 1, 0.94, 1)
+shape = "chevron"
+description = "Fast blade that pierces enemies."
+hint = "Swift gale slicing straight through."
+behavior_type = "wind_blade"
+damage = 8.0
+cooldown = 0.72
+projectile_speed = 590.0
+projectile_radius = 11.0
+projectile_lifetime = 1.4
+range_limit = 720.0
+pierce = 99
