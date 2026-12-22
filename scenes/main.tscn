@@ -1,0 +1,129 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/arena_bg.gd" id="2_arena"]
+[ext_resource type="PackedScene" path="res://scenes/entities/player.tscn" id="3_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/virtual_joystick.tscn" id="4_joy"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="ArenaBg" type="Node2D" parent="."]
+script = ExtResource("2_arena")
+
+[node name="Enemies" type="Node2D" parent="."]
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+process_mode = 3
+
+[node name="TopLeft" type="MarginContainer" parent="HUD"]
+anchors_preset = 0
+offset_left = 18.0
+offset_top = 16.0
+offset_right = 380.0
+offset_bottom = 96.0
+
+[node name="VBox" type="VBoxContainer" parent="HUD/TopLeft"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HPBar" type="ProgressBar" parent="HUD/TopLeft/VBox"]
+custom_minimum_size = Vector2(260, 26)
+layout_mode = 2
+value = 100.0
+show_percentage = false
+
+[node name="HPLabel" type="Label" parent="HUD/TopLeft/VBox/HPBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "HP  100 / 100"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="InfoLabel" type="Label" parent="HUD/TopLeft/VBox"]
+layout_mode = 2
+text = "Level: 1   |   Enemies: 0 weak, 0 tank"
+
+[node name="ControlsHint" type="Label" parent="HUD/TopLeft/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.8, 0.9, 0.72)
+theme_override_font_sizes/font_size = 13
+text = "Move: WASD / Arrows or Joystick (No Dash)"
+
+[node name="TopRight" type="MarginContainer" parent="HUD"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -210.0
+offset_top = 16.0
+offset_right = -18.0
+offset_bottom = 66.0
+grow_horizontal = 0
+
+[node name="DebugLevelButton" type="Button" parent="HUD/TopRight"]
+custom_minimum_size = Vector2(180, 44)
+layout_mode = 2
+text = "DEBUG: +1 Level"
+
+[node name="ToastLabel" type="Label" parent="HUD"]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_top = 24.0
+offset_right = 220.0
+offset_bottom = 60.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.55, 1)
+theme_override_font_sizes/font_size = 18
+text = "Level Up!"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="VirtualJoystick" parent="HUD" instance=ExtResource("4_joy")]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -204.0
+offset_right = 204.0
+offset_bottom = -24.0
+grow_vertical = 0
+
+[node name="GameOverPanel" type="PanelContainer" parent="HUD"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -160.0
+offset_top = -84.0
+offset_right = 160.0
+offset_bottom = 84.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/GameOverPanel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="Title" type="Label" parent="HUD/GameOverPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "You Were Defeated"
+horizontal_alignment = 1
+
+[node name="RestartButton" type="Button" parent="HUD/GameOverPanel/VBox"]
+custom_minimum_size = Vector2(180, 44)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Restart"

@@ -1,0 +1,152 @@
+name: Android Debug APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.8-stable"
+  GODOT_TEMPLATE_DIR: "4.8.stable"
+  APK_NAME: "simya-grimoire-debug.apk"
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Verify Android SDK path
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "${ANDROID_HOME:-}" ] && [ -n "${ANDROID_SDK_ROOT:-}" ]; then
+            echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          fi
+          ls -la "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+
+      - name: Cache Godot and export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-linux-templates-v1
+
+      - name: Download Godot 4.8-stable and export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          BASE_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          mkdir -p "${RUNNER_TEMP}/godot" "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+
+          echo "Downloading Godot editor..."
+          curl -fsSL -o "${RUNNER_TEMP}/godot/godot.zip" "${BASE_URL}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q "${RUNNER_TEMP}/godot/godot.zip" -d "${RUNNER_TEMP}/godot"
+          chmod +x "${RUNNER_TEMP}/godot/Godot_v${GODOT_VERSION}_linux.x86_64"
+          rm -f "${RUNNER_TEMP}/godot/godot.zip"
+
+          echo "Downloading Godot export templates..."
+          curl -fsSL -o "${RUNNER_TEMP}/godot/templates.tpz" "${BASE_URL}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q "${RUNNER_TEMP}/godot/templates.tpz" -d "${RUNNER_TEMP}/godot/templates_extract"
+          mv "${RUNNER_TEMP}/godot/templates_extract/templates/"* "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/"
+          rm -rf "${RUNNER_TEMP}/godot/templates.tpz" "${RUNNER_TEMP}/godot/templates_extract"
+
+      - name: Add Godot to PATH
+        run: |
+          ln -sf "${RUNNER_TEMP}/godot/Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+          godot --version
+
+      - name: Decode fixed debug keystore and configure signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+          KEYSTORE_USER: ${{ secrets.ANDROID_DEBUG_KEYSTORE_USER }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_DEBUG_KEYSTORE_PASSWORD }}
+          KEYSTORE_PATH: ${{ runner.temp }}/debug.keystore
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 0.1.${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_USER" ] || [ -z "$KEYSTORE_PASS" ]; then
+            echo "::error::Missing ANDROID_DEBUG_KEYSTORE_* GitHub Actions secrets."
+            exit 1
+          fi
+
+          echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
+          echo "Exporting Android versionCode=${VERSION_CODE}, versionName=${VERSION_NAME}"
+
+          python3 - <<'PY'
+          import os, re
+          path = "export_presets.cfg"
+          with open(path, "r", encoding="utf-8") as f:
+              text = f.read()
+
+          replacements = {
+              r'^version/code=.*$': f'version/code={os.environ["VERSION_CODE"]}',
+              r'^version/name=.*$': f'version/name="{os.environ["VERSION_NAME"]}"',
+              r'^keystore/debug=.*$': f'keystore/debug="{os.environ["KEYSTORE_PATH"]}"',
+              r'^keystore/debug_user=.*$': f'keystore/debug_user="{os.environ["KEYSTORE_USER"]}"',
+              r'^keystore/debug_password=.*$': f'keystore/debug_password="{os.environ["KEYSTORE_PASS"]}"',
+          }
+          for pat, rep in replacements.items():
+              text, n = re.subn(pat, rep, text, flags=re.MULTILINE)
+              assert n == 1, f"Expected 1 match for {pat}, got {n}"
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(text)
+          PY
+
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "${KEYSTORE_PATH}"
+          export/android/debug_keystore_user = "${KEYSTORE_USER}"
+          export/android/debug_keystore_pass = "${KEYSTORE_PASS}"
+          EOF
+
+      - name: Import project and export Android debug APK
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --path . --import || true
+          godot --headless --path . --export-debug "Android" "build/${APK_NAME}"
+          ls -lh "build/${APK_NAME}"
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: simya-grimoire-debug-apk
+          path: build/${{ env.APK_NAME }}
+          if-no-files-found: error
+
+      - name: Publish APK to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="latest"
+          TITLE="Simya Grimoire Prototype (Build #${{ github.run_number }})"
+          NOTES="Latest Android debug APK (v0.1.${{ github.run_number }}, commit ${{ github.sha }}). Signed with the fixed debug keystore so it installs directly over the previous build."
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "build/${APK_NAME}" --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create "$TAG" "build/${APK_NAME}" --title "$TITLE" --notes "$NOTES" --latest
+          fi

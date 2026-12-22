@@ -1,0 +1,37 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Godot-specific ignores
+.import/
+export.cfg
+
+# Imported translations (automatically generated from CSV files)
+*.translation
+
+# Mono-specific ignores
+.mono/
+data_*/
+mono_crash.*.json
+
+# Build outputs
+build/
+*.apk
+*.aab
+*.ipa
+*.pck
+
+# Keystores and secrets - NEVER commit
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+.env
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+*~
