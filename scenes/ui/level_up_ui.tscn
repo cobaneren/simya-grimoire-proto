@@ -8,20 +8,20 @@ visible = false
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 44.0
-offset_top = 34.0
-offset_right = -44.0
-offset_bottom = -34.0
+offset_left = 36.0
+offset_top = 26.0
+offset_right = -36.0
+offset_bottom = -26.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_lui")
 
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 2
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_bottom = 14
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
 
 [node name="RootVBox" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
@@ -29,79 +29,79 @@ theme_override_constants/separation = 10
 
 [node name="Header" type="HBoxContainer" parent="Margin/RootVBox"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 14
 
 [node name="TitleLabel" type="Label" parent="Margin/RootVBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 24
-text = "Level 2  —  Synthesis"
+theme_override_font_sizes/font_size = 22
+text = "LEVEL 2  —  GRIMOIRE SYNTHESIS"
 
 [node name="PointsLabel" type="Label" parent="Margin/RootVBox/Header"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.9, 0.45, 1)
-theme_override_font_sizes/font_size = 20
-text = "Points: 1"
+theme_override_colors/font_color = Color(0.96, 0.82, 0.46, 1)
+theme_override_font_sizes/font_size = 18
+text = "PTS: 1"
 
 [node name="ResumeButton" type="Button" parent="Margin/RootVBox/Header"]
-custom_minimum_size = Vector2(210, 44)
+custom_minimum_size = Vector2(214, 42)
 layout_mode = 2
-text = "Save Points & Resume"
+text = "SAVE & RESUME"
 
 [node name="StatusLabel" type="Label" parent="Margin/RootVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.9, 1, 0.92)
-theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.90, 0.87, 0.78, 0.95)
+theme_override_font_sizes/font_size = 13
 text = "Spend 1 pt on an element, tap 2 spells to merge, or save points."
 
 [node name="BodyHBox" type="HBoxContainer" parent="Margin/RootVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 18
+theme_override_constants/separation = 16
 
 [node name="LeftCol" type="VBoxContainer" parent="Margin/RootVBox/BodyHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 1.6
-theme_override_constants/separation = 10
+size_flags_stretch_ratio = 1.55
+theme_override_constants/separation = 8
 
 [node name="BuyTitle" type="Label" parent="Margin/RootVBox/BodyHBox/LeftCol"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "Acquire Base Element (1 pt — duplicates are separate copies)"
+theme_override_font_sizes/font_size = 13
+text = "ACQUIRE BASE ELEMENT  (1 PT — DUPLICATES ALLOWED)"
 
 [node name="BuyRow" type="HBoxContainer" parent="Margin/RootVBox/BodyHBox/LeftCol"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
 [node name="BuyFireBtn" type="Button" parent="Margin/RootVBox/BodyHBox/LeftCol/BuyRow"]
-custom_minimum_size = Vector2(100, 46)
+custom_minimum_size = Vector2(104, 54)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Fire (1 pt)"
+text = "FIRE (1)"
 
 [node name="BuyWaterBtn" type="Button" parent="Margin/RootVBox/BodyHBox/LeftCol/BuyRow"]
-custom_minimum_size = Vector2(100, 46)
+custom_minimum_size = Vector2(104, 54)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Water (1 pt)"
+text = "WATER (1)"
 
 [node name="BuyEarthBtn" type="Button" parent="Margin/RootVBox/BodyHBox/LeftCol/BuyRow"]
-custom_minimum_size = Vector2(100, 46)
+custom_minimum_size = Vector2(104, 54)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Earth (1 pt)"
+text = "EARTH (1)"
 
 [node name="BuyWindBtn" type="Button" parent="Margin/RootVBox/BodyHBox/LeftCol/BuyRow"]
-custom_minimum_size = Vector2(100, 46)
+custom_minimum_size = Vector2(104, 54)
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Wind (1 pt)"
+text = "WIND (1)"
 
 [node name="ActiveTitle" type="Label" parent="Margin/RootVBox/BodyHBox/LeftCol"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "Active Slots (4 — auto-cast)"
+theme_override_font_sizes/font_size = 13
+text = "ACTIVE SLOTS  (4 — AUTO-CAST)"
 
 [node name="ActiveRow" type="HBoxContainer" parent="Margin/RootVBox/BodyHBox/LeftCol"]
 layout_mode = 2
@@ -109,8 +109,8 @@ theme_override_constants/separation = 10
 
 [node name="ReserveTitle" type="Label" parent="Margin/RootVBox/BodyHBox/LeftCol"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "Reserve Slots (3 — do not attack)"
+theme_override_font_sizes/font_size = 13
+text = "RESERVE SLOTS  (3 — DO NOT ATTACK)"
 
 [node name="ReserveRow" type="HBoxContainer" parent="Margin/RootVBox/BodyHBox/LeftCol"]
 layout_mode = 2
@@ -127,22 +127,22 @@ text = "Tap two spells to merge (cost = result level - 1)."
 autowrap_mode = 3
 
 [node name="MergeButton" type="Button" parent="Margin/RootVBox/BodyHBox/LeftCol/MergeBar"]
-custom_minimum_size = Vector2(110, 46)
+custom_minimum_size = Vector2(128, 46)
 layout_mode = 2
 disabled = true
 text = "MERGE"
 
 [node name="DiscardButton" type="Button" parent="Margin/RootVBox/BodyHBox/LeftCol/MergeBar"]
-custom_minimum_size = Vector2(100, 46)
+custom_minimum_size = Vector2(102, 46)
 layout_mode = 2
 disabled = true
-text = "Discard"
+text = "DISCARD"
 
 [node name="ClearButton" type="Button" parent="Margin/RootVBox/BodyHBox/LeftCol/MergeBar"]
 custom_minimum_size = Vector2(84, 46)
 layout_mode = 2
 disabled = true
-text = "Clear"
+text = "CLEAR"
 
 [node name="RightCol" type="VBoxContainer" parent="Margin/RootVBox/BodyHBox"]
 layout_mode = 2
@@ -151,8 +151,8 @@ theme_override_constants/separation = 6
 
 [node name="GrimoireTitle" type="Label" parent="Margin/RootVBox/BodyHBox/RightCol"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "Grimoire (Undiscovered = Silhouettes)"
+theme_override_font_sizes/font_size = 14
+text = "GRIMOIRE RECIPES"
 
 [node name="Scroll" type="ScrollContainer" parent="Margin/RootVBox/BodyHBox/RightCol"]
 layout_mode = 2

@@ -39,7 +39,9 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = UiTheme.heading_font()
+	if font == null:
+		font = ThemeDB.fallback_font
 	if font == null:
 		return
 	var t: float = clampf(_elapsed / _duration, 0.0, 1.0)

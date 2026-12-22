@@ -29,6 +29,7 @@ const TANK_RESPAWN_DELAY := 4.5
 @onready var xp_bar: ProgressBar = $HUD/TopLeft/VBox/XPBar
 @onready var xp_label: Label = $HUD/TopLeft/VBox/XPBar/XPLabel
 @onready var info_label: Label = $HUD/TopLeft/VBox/InfoLabel
+@onready var active_slots_row: HBoxContainer = $HUD/TopLeft/VBox/ActiveSlotsRow
 @onready var active_slots_label: Label = $HUD/TopLeft/VBox/ActiveSlotsLabel
 @onready var grimoire_btn: Button = $HUD/TopRight/GrimoireButton
 @onready var debug_toggle_btn: Button = $HUD/TopRight/DebugToggleButton
@@ -37,12 +38,15 @@ const TANK_RESPAWN_DELAY := 4.5
 @onready var toast_label: Label = $HUD/ToastLabel
 @onready var joystick: TouchJoystick = $HUD/VirtualJoystick
 @onready var start_picker_panel: PanelContainer = $HUD/StartPickerPanel
+@onready var start_picker_title: Label = $HUD/StartPickerPanel/Margin/VBox/Title
+@onready var start_picker_sub: Label = $HUD/StartPickerPanel/Margin/VBox/Subtitle
 @onready var pick_fire_btn: Button = $HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickFireBtn
 @onready var pick_water_btn: Button = $HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickWaterBtn
 @onready var pick_earth_btn: Button = $HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickEarthBtn
 @onready var pick_wind_btn: Button = $HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickWindBtn
 @onready var level_up_ui: LevelUpUI = $HUD/LevelUpUI
 @onready var game_over_panel: PanelContainer = $HUD/GameOverPanel
+@onready var game_over_title: Label = $HUD/GameOverPanel/VBox/Title
 @onready var restart_button: Button = $HUD/GameOverPanel/VBox/RestartButton
 
 var _weak_respawn_queue: Array[float] = []
@@ -53,6 +57,11 @@ var _shake_strength: float = 0.0
 var _last_hp: float = 100.0
 var _debug_open: bool = false
 var _hitstop_active: bool = false
+var _hud_slot_panels: Array[PanelContainer] = []
+var _hud_slot_icons: Array[TextureRect] = []
+var _hud_slot_badges: Array[Label] = []
+var _hud_reserve_badge: Label = null
+var _hud_reserve_pips: Array[ColorRect] = []
 
 
 func _ready() -> void:
@@ -60,6 +69,7 @@ func _ready() -> void:
 	arena_bg.half_size = ARENA_HALF_SIZE
 	arena_bg.queue_redraw()
 
+	_build_hud_spell_slots()
 	_apply_dark_fantasy_theme()
 
 	player.arena_half_size = ARENA_HALF_SIZE
@@ -94,30 +104,126 @@ func _ready() -> void:
 	_begin_new_run()
 
 
+func _build_hud_spell_slots() -> void:
+	for child in active_slots_row.get_children():
+		child.queue_free()
+	_hud_slot_panels.clear()
+	_hud_slot_icons.clear()
+	_hud_slot_badges.clear()
+	_hud_reserve_pips.clear()
+
+	for i in range(GameState.MAX_ACTIVE_SLOTS):
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(46, 46)
+		slot.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		slot.add_theme_stylebox_override("panel", UiTheme.pixel_box(UiTheme.PANEL_BG, UiTheme.BORDER_MUTED, 5, 5, false, false))
+
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(36, 36)
+		slot.add_child(holder)
+
+		var icon := TextureRect.new()
+		icon.texture = SpellIcons.get_icon("empty", 2)
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+		holder.add_child(icon)
+
+		var lvl_lbl := Label.new()
+		lvl_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		lvl_lbl.offset_left = -18
+		lvl_lbl.offset_top = -14
+		lvl_lbl.offset_right = 0
+		lvl_lbl.offset_bottom = 2
+		lvl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		UiTheme.style_heading(lvl_lbl, 10, UiTheme.TEXT_GOLD)
+		holder.add_child(lvl_lbl)
+
+		active_slots_row.add_child(slot)
+		_hud_slot_panels.append(slot)
+		_hud_slot_icons.append(icon)
+		_hud_slot_badges.append(lvl_lbl)
+
+	# Compact Reserve indicator pill beside the 4 active slots
+	var res_panel := PanelContainer.new()
+	res_panel.custom_minimum_size = Vector2(56, 46)
+	res_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	res_panel.add_theme_stylebox_override("panel", UiTheme.pixel_box(UiTheme.PANEL_DARK, Color("#6e5a3c"), 6, 5, false, false))
+	var res_vb := VBoxContainer.new()
+	res_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	res_vb.add_theme_constant_override("separation", 4)
+	res_panel.add_child(res_vb)
+
+	_hud_reserve_badge = Label.new()
+	_hud_reserve_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_reserve_badge.text = "RES"
+	UiTheme.style_heading(_hud_reserve_badge, 10, UiTheme.TEXT_MUTED)
+	res_vb.add_child(_hud_reserve_badge)
+
+	var pip_row := HBoxContainer.new()
+	pip_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	pip_row.add_theme_constant_override("separation", 4)
+	res_vb.add_child(pip_row)
+	for _p in range(GameState.MAX_RESERVE_SLOTS):
+		var pip := ColorRect.new()
+		pip.custom_minimum_size = Vector2(8, 8)
+		pip.color = Color("#2a2e3b")
+		pip_row.add_child(pip)
+		_hud_reserve_pips.append(pip)
+
+	active_slots_row.add_child(res_panel)
+
+
 func _apply_dark_fantasy_theme() -> void:
-	UiTheme.apply_bar(hp_bar, Color(0.68, 0.20, 0.18, 0.95))
-	UiTheme.apply_bar(xp_bar, Color(0.24, 0.68, 0.78, 0.95))
+	UiTheme.apply_bar(hp_bar, Color("#c83e37"), UiTheme.BORDER_BRONZE)
+	UiTheme.apply_bar(xp_bar, Color("#3aa6b8"), UiTheme.BORDER_BRONZE)
+	UiTheme.style_label(hp_label, 12, UiTheme.TEXT_CREAM)
+	UiTheme.style_label(xp_label, 10, Color("#e4f6fa"))
+	UiTheme.style_label(info_label, 12, UiTheme.TEXT_CREAM)
+
+	toast_label.add_theme_stylebox_override("normal", UiTheme.toast_box())
+	UiTheme.style_heading(toast_label, 14, UiTheme.TEXT_GOLD)
 
 	start_picker_panel.add_theme_stylebox_override("panel", UiTheme.panel_box())
 	level_up_ui.add_theme_stylebox_override("panel", UiTheme.panel_box())
 	game_over_panel.add_theme_stylebox_override("panel", UiTheme.panel_box())
 
-	UiTheme.apply_button(grimoire_btn)
-	UiTheme.apply_button(debug_toggle_btn, Color(0.36, 0.36, 0.38, 0.65))
-	UiTheme.apply_button(debug_pts_btn, Color(0.42, 0.38, 0.28, 0.72))
-	UiTheme.apply_button(debug_level_btn, Color(0.42, 0.38, 0.28, 0.72))
-	UiTheme.apply_button(restart_button)
+	UiTheme.style_heading(start_picker_title, 20, UiTheme.TEXT_GOLD)
+	UiTheme.style_label(start_picker_sub, 12, UiTheme.TEXT_MUTED)
+	UiTheme.style_heading(game_over_title, 21, Color("#e66a5c"))
 
-	UiTheme.apply_button(pick_fire_btn, Color(0.86, 0.34, 0.18, 0.9))
-	UiTheme.apply_button(pick_water_btn, Color(0.26, 0.64, 0.88, 0.9))
-	UiTheme.apply_button(pick_earth_btn, Color(0.44, 0.68, 0.34, 0.9))
-	UiTheme.apply_button(pick_wind_btn, Color(0.84, 0.76, 0.34, 0.9))
+	UiTheme.apply_button(grimoire_btn, UiTheme.BORDER_BRONZE, 10, 6, 13, true)
+	grimoire_btn.icon = SpellIcons.get_icon("grimoire", 2)
+
+	UiTheme.apply_button(debug_toggle_btn, Color("#6e6454"), 4, 4, 11, true)
+	debug_toggle_btn.icon = SpellIcons.get_icon("debug", 2)
+
+	UiTheme.apply_button(debug_pts_btn, Color("#8f7852"), 8, 5, 11, true)
+	UiTheme.apply_button(debug_level_btn, Color("#8f7852"), 8, 5, 11, true)
+	UiTheme.apply_button(restart_button, UiTheme.BORDER_BRONZE, 14, 8, 15, true)
+
+	_style_start_element_btn(pick_fire_btn, "fire")
+	_style_start_element_btn(pick_water_btn, "water")
+	_style_start_element_btn(pick_earth_btn, "earth")
+	_style_start_element_btn(pick_wind_btn, "wind")
+
+
+func _style_start_element_btn(btn: Button, spell_id: String) -> void:
+	var frame_col: Color = SpellIcons.get_frame_color(spell_id)
+	UiTheme.apply_button(btn, frame_col, 8, 8, 13, true)
+	btn.icon = SpellIcons.get_icon(spell_id, 2)
 
 
 func _on_debug_toggle_pressed() -> void:
 	_debug_open = not _debug_open
 	debug_pts_btn.visible = _debug_open
 	debug_level_btn.visible = _debug_open
+	UiTheme.apply_button(
+		debug_toggle_btn,
+		UiTheme.TEXT_GOLD if _debug_open else Color("#6e6454"),
+		4, 4, 11, true
+	)
+	_update_stats_ui()
 
 
 func _begin_new_run() -> void:
@@ -335,6 +441,13 @@ func _update_stats_ui() -> void:
 	xp_bar.value = float(GameState.xp)
 	xp_label.text = "XP  %d / %d" % [GameState.xp, GameState.xp_to_next]
 
+	if GameState.points > 0:
+		grimoire_btn.text = "GRIMOIRE (%d)" % GameState.points
+		UiTheme.apply_button(grimoire_btn, UiTheme.TEXT_GOLD, 10, 6, 13, true)
+	else:
+		grimoire_btn.text = "GRIMOIRE"
+		UiTheme.apply_button(grimoire_btn, UiTheme.BORDER_BRONZE, 10, 6, 13, true)
+
 	if _debug_open:
 		var weak_count := 0
 		var fast_count := 0
@@ -348,12 +461,12 @@ func _update_stats_ui() -> void:
 						fast_count += 1
 					_:
 						weak_count += 1
-		info_label.text = "Lv %d  •  Wave %d  •  Kills %d  •  Pts %d  (%dw %df %dt)" % [
+		info_label.text = "LV %d  •  WAVE %d  •  KILLS %d  •  PTS %d  (%dW %dF %dT)" % [
 			GameState.level, GameState.wave, GameState.kills, GameState.points,
 			weak_count, fast_count, tank_count
 		]
 	else:
-		info_label.text = "Lv %d  •  Wave %d  •  Pts %d" % [
+		info_label.text = "LV %d  •  WAVE %d  •  PTS %d" % [
 			GameState.level, GameState.wave, GameState.points
 		]
 
@@ -364,8 +477,36 @@ func _update_slots_ui() -> void:
 		var sid: String = GameState.active_slots[i]
 		if sid == "":
 			parts.append("[ - ]")
+			if i < _hud_slot_panels.size():
+				_hud_slot_panels[i].add_theme_stylebox_override(
+					"panel", UiTheme.pixel_box(UiTheme.PANEL_DARK, Color("#4a4338"), 5, 5, false, false)
+				)
+				_hud_slot_icons[i].texture = SpellIcons.get_icon("empty", 2)
+				_hud_slot_badges[i].text = ""
+				_hud_slot_panels[i].tooltip_text = "Empty Active Slot"
 		else:
-			parts.append("[ %s ]" % GameState.get_spell_display_name(sid))
+			var sname: String = GameState.get_spell_display_name(sid)
+			var slvl: int = GameState.get_spell_level(sid)
+			parts.append("[ %s ]" % sname)
+			if i < _hud_slot_panels.size():
+				var fcol: Color = SpellIcons.get_frame_color(sid)
+				_hud_slot_panels[i].add_theme_stylebox_override(
+					"panel", UiTheme.pixel_box(UiTheme.PANEL_BG, fcol, 5, 5, true, slvl >= 2)
+				)
+				_hud_slot_icons[i].texture = SpellIcons.get_icon(sid, 2)
+				_hud_slot_badges[i].text = "L%d" % slvl
+				_hud_slot_badges[i].add_theme_color_override(
+					"font_color",
+					UiTheme.TEXT_GOLD if slvl >= 3 else (Color("#e8d5a8") if slvl == 2 else UiTheme.TEXT_CREAM)
+				)
+				_hud_slot_panels[i].tooltip_text = "%s (Lv %d)" % [sname, slvl]
+
+	var res_count: int = GameState.get_reserve_count()
+	for p in range(_hud_reserve_pips.size()):
+		_hud_reserve_pips[p].color = Color("#e9c46a") if p < res_count else Color("#2a2e3b")
+	if _hud_reserve_badge != null:
+		_hud_reserve_badge.text = "RES %d" % res_count
+
 	active_slots_label.text = "%s   •   Res %d/%d" % [
-		" ".join(parts), GameState.get_reserve_count(), GameState.MAX_RESERVE_SLOTS
+		" ".join(parts), res_count, GameState.MAX_RESERVE_SLOTS
 	]

@@ -36,18 +36,19 @@ process_mode = 3
 
 [node name="TopLeft" type="MarginContainer" parent="HUD"]
 anchors_preset = 0
-offset_left = 18.0
+offset_left = 16.0
 offset_top = 14.0
-offset_right = 560.0
-offset_bottom = 136.0
+offset_right = 420.0
+offset_bottom = 148.0
 
 [node name="VBox" type="VBoxContainer" parent="HUD/TopLeft"]
 layout_mode = 2
 theme_override_constants/separation = 5
 
 [node name="HPBar" type="ProgressBar" parent="HUD/TopLeft/VBox"]
-custom_minimum_size = Vector2(236, 22)
+custom_minimum_size = Vector2(248, 24)
 layout_mode = 2
+size_flags_horizontal = 0
 value = 100.0
 show_percentage = false
 
@@ -65,8 +66,9 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="XPBar" type="ProgressBar" parent="HUD/TopLeft/VBox"]
-custom_minimum_size = Vector2(236, 13)
+custom_minimum_size = Vector2(248, 17)
 layout_mode = 2
+size_flags_horizontal = 0
 value = 0.0
 show_percentage = false
 
@@ -87,9 +89,14 @@ vertical_alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(0.84, 0.80, 0.72, 0.92)
 theme_override_font_sizes/font_size = 13
-text = "Lv 1  •  Wave 1  •  Pts: 0"
+text = "LV 1  •  WAVE 1  •  PTS 0"
+
+[node name="ActiveSlotsRow" type="HBoxContainer" parent="HUD/TopLeft/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
 
 [node name="ActiveSlotsLabel" type="Label" parent="HUD/TopLeft/VBox"]
+visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.92, 0.84, 0.60, 0.92)
 theme_override_font_sizes/font_size = 12
@@ -101,47 +108,49 @@ anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -520.0
 offset_top = 14.0
-offset_right = -18.0
+offset_right = -16.0
 offset_bottom = 58.0
 grow_horizontal = 0
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 alignment = 2
 
 [node name="DebugBonusPtsButton" type="Button" parent="HUD/TopRight"]
 visible = false
-custom_minimum_size = Vector2(118, 38)
+custom_minimum_size = Vector2(92, 38)
 layout_mode = 2
-text = "+5 Pts"
+text = "+5 PTS"
 
 [node name="DebugLevelButton" type="Button" parent="HUD/TopRight"]
 visible = false
-custom_minimum_size = Vector2(126, 38)
+custom_minimum_size = Vector2(92, 38)
 layout_mode = 2
-text = "+1 Level"
+text = "+1 LV"
 
 [node name="GrimoireButton" type="Button" parent="HUD/TopRight"]
-custom_minimum_size = Vector2(118, 40)
+custom_minimum_size = Vector2(138, 42)
 layout_mode = 2
-text = "Grimoire"
+text = "GRIMOIRE"
 
 [node name="DebugToggleButton" type="Button" parent="HUD/TopRight"]
-custom_minimum_size = Vector2(54, 40)
+custom_minimum_size = Vector2(38, 38)
 layout_mode = 2
+size_flags_vertical = 4
 tooltip_text = "Toggle Debug Controls"
-text = "DBG"
+text = ""
+icon_alignment = 1
 
 [node name="ToastLabel" type="Label" parent="HUD"]
 visible = false
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -240.0
-offset_top = 24.0
-offset_right = 240.0
-offset_bottom = 60.0
+offset_left = -220.0
+offset_top = 16.0
+offset_right = 220.0
+offset_bottom = 54.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(0.98, 0.88, 0.56, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 text = "Level Up!"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -163,36 +172,36 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -280.0
-offset_top = -120.0
-offset_right = 280.0
-offset_bottom = 120.0
+offset_left = -310.0
+offset_top = -138.0
+offset_right = 310.0
+offset_bottom = 138.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Margin" type="MarginContainer" parent="HUD/StartPickerPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 22
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 22
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
 
 [node name="VBox" type="VBoxContainer" parent="HUD/StartPickerPanel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="Title" type="Label" parent="HUD/StartPickerPanel/Margin/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.94, 0.89, 0.78, 1)
-theme_override_font_sizes/font_size = 24
-text = "Choose Starting Element"
+theme_override_font_sizes/font_size = 22
+text = "CHOOSE STARTING ELEMENT"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="HUD/StartPickerPanel/Margin/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.76, 0.78, 0.80, 0.88)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 12
 text = "Pick one base spell to begin the run."
 horizontal_alignment = 1
 
@@ -202,28 +211,36 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="PickFireBtn" type="Button" parent="HUD/StartPickerPanel/Margin/VBox/ElementsRow"]
-custom_minimum_size = Vector2(118, 56)
+custom_minimum_size = Vector2(128, 96)
 layout_mode = 2
-text = "Fire
-(Burn)"
+text = "FIRE
+Burn"
+icon_alignment = 1
+vertical_icon_alignment = 0
 
 [node name="PickWaterBtn" type="Button" parent="HUD/StartPickerPanel/Margin/VBox/ElementsRow"]
-custom_minimum_size = Vector2(118, 56)
+custom_minimum_size = Vector2(128, 96)
 layout_mode = 2
-text = "Water
-(Slow/Bounce)"
+text = "WATER
+Slow"
+icon_alignment = 1
+vertical_icon_alignment = 0
 
 [node name="PickEarthBtn" type="Button" parent="HUD/StartPickerPanel/Margin/VBox/ElementsRow"]
-custom_minimum_size = Vector2(118, 56)
+custom_minimum_size = Vector2(128, 96)
 layout_mode = 2
-text = "Earth
-(Knockback)"
+text = "EARTH
+Knock"
+icon_alignment = 1
+vertical_icon_alignment = 0
 
 [node name="PickWindBtn" type="Button" parent="HUD/StartPickerPanel/Margin/VBox/ElementsRow"]
-custom_minimum_size = Vector2(118, 56)
+custom_minimum_size = Vector2(128, 96)
 layout_mode = 2
-text = "Wind
-(Fast/Pierce)"
+text = "WIND
+Pierce"
+icon_alignment = 1
+vertical_icon_alignment = 0
 
 [node name="LevelUpUI" parent="HUD" instance=ExtResource("6_lui")]
 
@@ -234,10 +251,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -160.0
-offset_top = -84.0
-offset_right = 160.0
-offset_bottom = 84.0
+offset_left = -180.0
+offset_top = -92.0
+offset_right = 180.0
+offset_bottom = 92.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -249,12 +266,12 @@ alignment = 1
 [node name="Title" type="Label" parent="HUD/GameOverPanel/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.94, 0.89, 0.78, 1)
-theme_override_font_sizes/font_size = 24
-text = "You Were Defeated"
+theme_override_font_sizes/font_size = 22
+text = "YOU WERE DEFEATED"
 horizontal_alignment = 1
 
 [node name="RestartButton" type="Button" parent="HUD/GameOverPanel/VBox"]
 custom_minimum_size = Vector2(180, 44)
 layout_mode = 2
 size_flags_horizontal = 4
-text = "Restart"
+text = "RESTART"

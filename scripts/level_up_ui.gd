@@ -1,13 +1,11 @@
 extends PanelContainer
 class_name LevelUpUI
 
-## Pause-on-level-up synthesis UI:
-## - Spend 1 pt on any of the 4 base elements (duplicates are separate copies)
-## - Tap two spells in order to merge (cost = result level - 1, order-independent)
-## - Save points and resume
-## - Pick which reserve spell fills a freed active slot
-## - Discard a spell when all 7 slots are full
-## - Grimoire list showing undiscovered recipes as silhouettes with hints
+## Pause-on-level-up synthesis & Grimoire modal:
+## - Warm-dark slate (#1b1d24) with crisp 2px bronze/ochre pixel borders (#b08d57)
+## - Colored pixel frames & custom 16x16 pixel icons for all elemental and merged slots
+## - Subtle warm golden pulse on MERGE when two compatible spells are selected
+## - All synthesis rules preserved intact
 
 signal closed
 
@@ -15,6 +13,12 @@ signal closed
 @onready var points_label: Label = $Margin/RootVBox/Header/PointsLabel
 @onready var resume_btn: Button = $Margin/RootVBox/Header/ResumeButton
 @onready var status_label: Label = $Margin/RootVBox/StatusLabel
+
+@onready var buy_title: Label = $Margin/RootVBox/BodyHBox/LeftCol/BuyTitle
+@onready var active_title: Label = $Margin/RootVBox/BodyHBox/LeftCol/ActiveTitle
+@onready var reserve_title: Label = $Margin/RootVBox/BodyHBox/LeftCol/ReserveTitle
+@onready var grimoire_title: Label = $Margin/RootVBox/BodyHBox/RightCol/GrimoireTitle
+@onready var grimoire_scroll: ScrollContainer = $Margin/RootVBox/BodyHBox/RightCol/Scroll
 
 @onready var buy_fire_btn: Button = $Margin/RootVBox/BodyHBox/LeftCol/BuyRow/BuyFireBtn
 @onready var buy_water_btn: Button = $Margin/RootVBox/BodyHBox/LeftCol/BuyRow/BuyWaterBtn
@@ -39,23 +43,23 @@ var _selected_b: Dictionary = {}
 var _pending_buy_spell_id: String = "" # Non-empty when all 7 slots are full and player must discard one
 var _pending_fill_active_index: int = -1 # >= 0 when an active slot freed up and reserve spells exist
 
+var _merge_ready: bool = false
+var _pulse_time: float = 0.0
+var _merge_pulse_boxes: Array[StyleBoxTexture] = []
+var _merge_last_step: int = -1
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 	for i in range(GameState.MAX_ACTIVE_SLOTS):
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(128, 72)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.pressed.connect(_on_slot_pressed.bind("active", i))
+		var b := _create_slot_button(Vector2(124, 92), "active", i)
 		active_row.add_child(b)
 		_active_btns.append(b)
 
 	for i in range(GameState.MAX_RESERVE_SLOTS):
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(128, 66)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.pressed.connect(_on_slot_pressed.bind("reserve", i))
+		var b := _create_slot_button(Vector2(124, 86), "reserve", i)
 		reserve_row.add_child(b)
 		_reserve_btns.append(b)
 
@@ -73,17 +77,92 @@ func _ready() -> void:
 	GameState.stats_changed.connect(_refresh)
 	GameState.recipes_changed.connect(_rebuild_grimoire)
 
-	UiTheme.apply_button(resume_btn)
-	UiTheme.apply_button(buy_fire_btn, Color(0.86, 0.34, 0.18, 0.9))
-	UiTheme.apply_button(buy_water_btn, Color(0.26, 0.64, 0.88, 0.9))
-	UiTheme.apply_button(buy_earth_btn, Color(0.44, 0.68, 0.34, 0.9))
-	UiTheme.apply_button(buy_wind_btn, Color(0.84, 0.76, 0.34, 0.9))
-	UiTheme.apply_button(merge_btn, Color(0.86, 0.74, 0.38, 0.95))
-	UiTheme.apply_button(discard_btn, Color(0.72, 0.28, 0.26, 0.9))
-	UiTheme.apply_button(clear_btn)
-
+	_build_merge_pulse_boxes()
+	_apply_retro_theme()
 	_rebuild_grimoire()
 	_refresh()
+
+
+func _create_slot_button(min_sz: Vector2, kind: String, idx: int) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = min_sz
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.add_theme_font_override("font", UiTheme.heading_font())
+	b.add_theme_font_size_override("font_size", 11)
+	b.add_theme_color_override("font_color", UiTheme.TEXT_CREAM)
+	b.add_theme_color_override("font_hover_color", Color("#fff8e6"))
+	b.add_theme_color_override("font_disabled_color", Color(0.55, 0.54, 0.52, 0.72))
+	b.add_theme_color_override("font_shadow_color", UiTheme.TEXT_SHADOW)
+	b.add_theme_constant_override("shadow_offset_x", 1)
+	b.add_theme_constant_override("shadow_offset_y", 1)
+	b.pressed.connect(_on_slot_pressed.bind(kind, idx))
+	return b
+
+
+func _build_merge_pulse_boxes() -> void:
+	_merge_pulse_boxes.clear()
+	const STEPS := 8
+	for i in range(STEPS):
+		var t: float = float(i) / float(STEPS - 1)
+		var bg: Color = Color("#241e14").lerp(Color("#3b2f18"), t)
+		var border: Color = Color("#c99d42").lerp(Color("#ffe680"), t)
+		var inner_sh: Color = Color("#16120c").lerp(Color("#292010"), t)
+		_merge_pulse_boxes.append(UiTheme.pixel_box(bg, border, 10, 6, true, true, inner_sh))
+
+
+func _apply_retro_theme() -> void:
+	add_theme_stylebox_override("panel", UiTheme.panel_box())
+
+	UiTheme.style_heading(header_label, 20, UiTheme.TEXT_CREAM)
+	UiTheme.style_heading(points_label, 18, UiTheme.TEXT_GOLD)
+	points_label.add_theme_stylebox_override("normal", UiTheme.subpanel_box(UiTheme.PANEL_DARK, UiTheme.BORDER_BRONZE))
+
+	UiTheme.style_label(status_label, 12, Color("#dfd8c8"))
+	status_label.add_theme_stylebox_override("normal", UiTheme.subpanel_box(UiTheme.PANEL_DARK, Color("#665336")))
+
+	UiTheme.style_heading(buy_title, 12, Color("#d4b47a"))
+	UiTheme.style_heading(active_title, 12, Color("#d4b47a"))
+	UiTheme.style_heading(reserve_title, 12, Color("#d4b47a"))
+	UiTheme.style_heading(grimoire_title, 13, UiTheme.TEXT_GOLD)
+	UiTheme.style_label(merge_info_label, 12, UiTheme.TEXT_CREAM)
+
+	UiTheme.apply_scroll_theme(grimoire_scroll)
+
+	UiTheme.apply_button(resume_btn, UiTheme.BORDER_BRONZE, 12, 6, 13, true)
+	_style_buy_button(buy_fire_btn, "fire")
+	_style_buy_button(buy_water_btn, "water")
+	_style_buy_button(buy_earth_btn, "earth")
+	_style_buy_button(buy_wind_btn, "wind")
+
+	UiTheme.apply_button(merge_btn, Color("#d9a94a"), 10, 6, 13, true)
+	merge_btn.icon = SpellIcons.get_icon("merge", 2)
+	UiTheme.apply_button(discard_btn, Color("#b8443d"), 10, 6, 12, true)
+	UiTheme.apply_button(clear_btn, Color("#7d705c"), 10, 6, 12, true)
+
+
+func _style_buy_button(btn: Button, spell_id: String) -> void:
+	var frame_col: Color = SpellIcons.get_frame_color(spell_id)
+	UiTheme.apply_button(btn, frame_col, 8, 6, 12, true)
+	btn.icon = SpellIcons.get_icon(spell_id, 2)
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	if _merge_ready and not merge_btn.disabled and _merge_pulse_boxes.size() > 0:
+		_pulse_time += delta
+		var wave: float = 0.5 + 0.5 * sin(_pulse_time * 4.8)
+		var step: int = clampi(int(round(wave * float(_merge_pulse_boxes.size() - 1))), 0, _merge_pulse_boxes.size() - 1)
+		if step != _merge_last_step:
+			_merge_last_step = step
+			merge_btn.add_theme_stylebox_override("normal", _merge_pulse_boxes[step])
+			merge_btn.add_theme_color_override("font_color", Color("#f5d276").lerp(Color("#fff9d6"), wave))
+	elif _merge_last_step != -1:
+		_merge_last_step = -1
+		UiTheme.apply_button(merge_btn, Color("#d9a94a"), 10, 6, 13, true)
 
 
 func open_panel() -> void:
@@ -91,6 +170,8 @@ func open_panel() -> void:
 	_selected_b = {}
 	_pending_buy_spell_id = ""
 	_pending_fill_active_index = GameState.find_first_empty_active_slot() if GameState.has_empty_active_and_nonempty_reserve() else -1
+	_pulse_time = 0.0
+	_merge_last_step = -1
 	visible = true
 	get_tree().paused = true
 	_set_status("Spend 1 pt on an element, tap 2 spells to merge, or save points.")
@@ -242,8 +323,8 @@ func _same_slot(a: Dictionary, b: Dictionary) -> bool:
 
 
 func _refresh() -> void:
-	header_label.text = "Level %d  —  Synthesis" % GameState.level
-	points_label.text = "Points: %d" % GameState.points
+	header_label.text = "LEVEL %d  —  GRIMOIRE SYNTHESIS" % GameState.level
+	points_label.text = "PTS: %d" % GameState.points
 
 	var can_buy: bool = GameState.points >= 1 and _pending_fill_active_index == -1
 	buy_fire_btn.disabled = not can_buy
@@ -251,13 +332,11 @@ func _refresh() -> void:
 	buy_earth_btn.disabled = not can_buy
 	buy_wind_btn.disabled = not can_buy
 
-	# Update slot buttons
 	for i in range(GameState.MAX_ACTIVE_SLOTS):
 		_style_slot_btn(_active_btns[i], "active", i)
 	for i in range(GameState.MAX_RESERVE_SLOTS):
 		_style_slot_btn(_reserve_btns[i], "reserve", i)
 
-	# Merge / Discard bar
 	var has_a: bool = not _selected_a.is_empty()
 	var has_b: bool = not _selected_b.is_empty()
 	clear_btn.disabled = (not has_a and not has_b and _pending_buy_spell_id == "")
@@ -295,6 +374,15 @@ func _refresh() -> void:
 		merge_info_label.text = "Tap two spells to merge (cost = result level - 1)."
 		merge_btn.disabled = true
 
+	var was_ready: bool = _merge_ready
+	_merge_ready = not merge_btn.disabled
+	if _merge_ready and not was_ready:
+		_pulse_time = 0.0
+		_merge_last_step = -1
+	elif not _merge_ready and _merge_last_step != -1:
+		_merge_last_step = -1
+		UiTheme.apply_button(merge_btn, Color("#d9a94a"), 10, 6, 13, true)
+
 	resume_btn.disabled = (_pending_fill_active_index != -1)
 
 
@@ -302,14 +390,18 @@ func _style_slot_btn(btn: Button, kind: String, index: int) -> void:
 	var spell_id: String = GameState.get_slot_spell(kind, index)
 	var is_a: bool = _same_slot(_selected_a, {"kind": kind, "index": index})
 	var is_b: bool = _same_slot(_selected_b, {"kind": kind, "index": index})
+	btn.modulate = Color.WHITE
 
 	if spell_id == "":
+		btn.icon = SpellIcons.get_icon("empty", 2)
 		if kind == "active" and index == _pending_fill_active_index:
-			btn.text = "EMPTY\n[FILL HERE]"
-			btn.modulate = Color(1.0, 0.9, 0.45)
+			btn.text = "FILL SLOT"
+			UiTheme.apply_slot_frame(btn, UiTheme.TEXT_GOLD, Color("#262217"), true)
+			btn.add_theme_color_override("font_color", UiTheme.TEXT_GOLD)
 		else:
-			btn.text = "(Empty)"
-			btn.modulate = Color(0.65, 0.7, 0.78)
+			btn.text = "EMPTY"
+			UiTheme.apply_slot_frame(btn, Color("#4a4338"), UiTheme.PANEL_DARK, false)
+			btn.add_theme_color_override("font_color", UiTheme.TEXT_MUTED)
 		btn.disabled = (_pending_buy_spell_id == "")
 		return
 
@@ -320,20 +412,38 @@ func _style_slot_btn(btn: Button, kind: String, index: int) -> void:
 		prefix = "[1] "
 	elif is_b:
 		prefix = "[2] "
-	btn.text = "%s%s\nLv %d" % [prefix, sname, slvl]
 
-	var base_color: Color = SpellRegistry.get_spell_color(spell_id)
+	btn.icon = SpellIcons.get_icon(spell_id, 2)
+	btn.text = "%s%s\nLV %d" % [prefix, sname, slvl]
+
+	var frame_col: Color = SpellIcons.get_frame_color(spell_id)
+	var bg_col: Color = UiTheme.PANEL_BG
+	var highlight: bool = (slvl >= 2)
+
 	if is_a:
-		btn.modulate = Color(1.0, 0.95, 0.55)
+		frame_col = Color("#ffd859")
+		bg_col = Color("#2b2518")
+		highlight = true
+		btn.add_theme_color_override("font_color", Color("#fff6cc"))
 	elif is_b:
-		btn.modulate = Color(0.62, 0.95, 1.0)
+		frame_col = Color("#70e6ff")
+		bg_col = Color("#18252e")
+		highlight = true
+		btn.add_theme_color_override("font_color", Color("#e3faff"))
 	elif _pending_buy_spell_id != "":
-		btn.modulate = Color(1.0, 0.65, 0.65)
+		frame_col = Color("#e05248")
+		bg_col = Color("#2a191a")
+		highlight = true
+		btn.add_theme_color_override("font_color", Color("#ffd4d0"))
 	elif _pending_fill_active_index != -1 and kind == "reserve":
-		btn.modulate = Color(0.65, 1.0, 0.75)
+		frame_col = Color("#63d988")
+		bg_col = Color("#18291e")
+		highlight = true
+		btn.add_theme_color_override("font_color", Color("#dbffe6"))
 	else:
-		btn.modulate = base_color.lerp(Color.WHITE, 0.35)
+		btn.add_theme_color_override("font_color", UiTheme.TEXT_GOLD if slvl >= 3 else UiTheme.TEXT_CREAM)
 
+	UiTheme.apply_slot_frame(btn, frame_col, bg_col, highlight)
 	btn.disabled = false
 
 
@@ -341,35 +451,63 @@ func _rebuild_grimoire() -> void:
 	for child in grimoire_list.get_children():
 		child.queue_free()
 
+	var total_recipes: int = SpellRegistry.get_all_recipes().size()
+	var found_count: int = GameState.discovered_recipes.size()
+	grimoire_title.text = "GRIMOIRE  (%d / %d)" % [found_count, total_recipes]
+
 	for recipe in SpellRegistry.get_all_recipes():
 		var discovered: bool = GameState.discovered_recipes.has(recipe.result_id)
 		var card := PanelContainer.new()
+		card.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var card_border: Color = SpellIcons.get_frame_color(recipe.result_id).darkened(0.18) if discovered else Color("#4a4338")
+		card.add_theme_stylebox_override("panel", UiTheme.subpanel_box(UiTheme.PANEL_DARK, card_border))
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		card.add_child(row)
+
+		# Framed pixel icon badge
+		var icon_frame := PanelContainer.new()
+		icon_frame.custom_minimum_size = Vector2(40, 40)
+		icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon_frame.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon_frame.add_theme_stylebox_override(
+			"panel",
+			UiTheme.pixel_box(
+				UiTheme.PANEL_BG if discovered else Color("#101218"),
+				SpellIcons.get_frame_color(recipe.result_id) if discovered else Color("#3c3a44"),
+				4, 4, discovered, false
+			)
+		)
+		var icon_rect := TextureRect.new()
+		icon_rect.texture = SpellIcons.get_icon(recipe.result_id if discovered else "unknown", 2)
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon_frame.add_child(icon_rect)
+		row.add_child(icon_frame)
+
 		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		vb.add_theme_constant_override("separation", 2)
 
 		var title := Label.new()
-		title.add_theme_font_size_override("font_size", 14)
-
 		var sub := Label.new()
-		sub.add_theme_font_size_override("font_size", 12)
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 		if discovered:
 			var a_name: String = GameState.get_spell_display_name(recipe.ingredient_a)
 			var b_name: String = GameState.get_spell_display_name(recipe.ingredient_b)
-			title.text = "● %s  (Lv %d)" % [recipe.result_name, recipe.result_level]
-			title.add_theme_color_override("font_color", SpellRegistry.get_spell_color(recipe.result_id).lerp(Color.WHITE, 0.25))
+			title.text = "%s  (LV %d)" % [recipe.result_name.to_upper(), recipe.result_level]
+			UiTheme.style_heading(title, 12, SpellIcons.get_frame_color(recipe.result_id).lightened(0.28))
 			sub.text = "%s + %s — %s" % [a_name, b_name, recipe.hint]
-			sub.add_theme_color_override("font_color", Color(0.84, 0.88, 0.95))
+			UiTheme.style_label(sub, 11, Color("#d4cfc2"))
 		else:
-			# Silhouette with hint
-			title.text = "◐ ???  (Lv %d)" % recipe.result_level
-			title.add_theme_color_override("font_color", Color(0.55, 0.58, 0.66))
+			title.text = "???  (LV %d)" % recipe.result_level
+			UiTheme.style_heading(title, 12, Color("#73788c"))
 			sub.text = "Hint: " + recipe.hint
-			sub.add_theme_color_override("font_color", Color(0.62, 0.66, 0.74))
-			card.modulate = Color(0.78, 0.8, 0.86)
+			UiTheme.style_label(sub, 11, Color("#858999"))
 
 		vb.add_child(title)
 		vb.add_child(sub)
-		card.add_child(vb)
+		row.add_child(vb)
 		grimoire_list.add_child(card)
