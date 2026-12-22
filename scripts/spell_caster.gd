@@ -95,6 +95,7 @@ func _cast_spell(spell: SpellData, target: Enemy) -> void:
 	var dir: Vector2 = (target.global_position - player.global_position).normalized()
 	if dir.length_squared() < 0.01:
 		dir = player.facing
+	player.trigger_cast_recoil(dir)
 	var spawn_pos: Vector2 = player.global_position + dir * (player.radius + 8.0)
 
 	match spell.behavior_type:

@@ -1,8 +1,8 @@
 extends Node2D
 class_name SpellProjectile
 
-## Projectile handler for Level 1 base spells (Fire, Water, Earth, Wind)
-## and Level 2 projectile spells (Fireball, Ice, Rock).
+## Layered emissive projectile handler for Level 1 & Level 2 projectile spells.
+## Uses additive glow halos, dynamic PointLight2D bounce light, and ribbon trails.
 
 var spell: SpellData
 var direction: Vector2 = Vector2.RIGHT
@@ -17,6 +17,10 @@ var fx_root: Node2D = null
 var _hit_ids: Dictionary = {}
 var _elapsed: float = 0.0
 var _spin: float = 0.0
+var _glow: Sprite2D = null
+var _light: PointLight2D = null
+var _trail_points: Array[Vector2] = []
+var _trail_node: Line2D = null
 
 
 func setup(data: SpellData, origin: Vector2, dir: Vector2, enemies: Node2D, fx: Node2D) -> void:
@@ -31,7 +35,49 @@ func setup(data: SpellData, origin: Vector2, dir: Vector2, enemies: Node2D, fx: 
 	enemies_root = enemies
 	fx_root = fx
 	rotation = direction.angle()
+	z_index = 8
+
+	# Additive glow halo
+	_glow = Sprite2D.new()
+	_glow.texture = VfxTex.glow_tex()
+	_glow.material = VfxTex.additive_mat()
+	_glow.modulate = Color(data.color.r, data.color.g, data.color.b, 0.72)
+	var g_scale: float = maxf(0.32, (radius * 3.8) / 128.0)
+	_glow.scale = Vector2(g_scale, g_scale)
+	add_child(_glow)
+
+	# Dynamic local point light casting colored bounce light onto the dark ground
+	_light = PointLight2D.new()
+	_light.texture = VfxTex.glow_tex()
+	_light.texture_scale = 1.65 if data.behavior_type == "fireball" else 1.1
+	_light.color = data.color.lerp(data.secondary_color, 0.35)
+	_light.energy = 0.95 if data.behavior_type == "fireball" else 0.58
+	add_child(_light)
+
+	# Ribbon trail (added to fx_root so it trails smoothly in world space)
+	if fx_root != null and is_instance_valid(fx_root):
+		_trail_node = Line2D.new()
+		_trail_node.material = VfxTex.additive_mat()
+		_trail_node.width = radius * 1.15
+		_trail_node.default_color = Color(data.color.r, data.color.g, data.color.b, 0.65)
+		var curve := Curve.new()
+		curve.add_point(Vector2(0.0, 0.08))
+		curve.add_point(Vector2(1.0, 1.0))
+		_trail_node.width_curve = curve
+		var grad := Gradient.new()
+		grad.set_color(0, Color(data.color.r, data.color.g, data.color.b, 0.0))
+		grad.set_color(1, Color(data.secondary_color.r, data.secondary_color.g, data.secondary_color.b, 0.78))
+		_trail_node.gradient = grad
+		_trail_node.z_index = 5
+		fx_root.add_child(_trail_node)
+
+	_trail_points.append(global_position)
 	queue_redraw()
+
+
+func _exit_tree() -> void:
+	if _trail_node != null and is_instance_valid(_trail_node):
+		_trail_node.queue_free()
 
 
 func _physics_process(delta: float) -> void:
@@ -49,6 +95,14 @@ func _physics_process(delta: float) -> void:
 		rotation = _spin
 	else:
 		rotation = direction.angle()
+
+	# Update world-space ribbon trail
+	_trail_points.append(global_position)
+	var max_pts: int = 10 if spell.behavior_type == "fireball" else 7
+	while _trail_points.size() > max_pts:
+		_trail_points.pop_front()
+	if _trail_node != null and is_instance_valid(_trail_node):
+		_trail_node.points = PackedVector2Array(_trail_points)
 
 	_check_collisions()
 	queue_redraw()
@@ -77,13 +131,12 @@ func _on_hit_enemy(enemy: Enemy) -> void:
 	var eid: int = enemy.get_instance_id()
 	_hit_ids[eid] = true
 
-	# Fireball explodes in AoE
 	if spell.behavior_type == "fireball":
 		_explode_aoe()
 		queue_free()
 		return
 
-	enemy.take_damage(spell.damage)
+	enemy.take_damage(spell.damage, true, spell.secondary_color)
 
 	if spell.burn_duration > 0.0 and spell.burn_dps > 0.0:
 		enemy.apply_burn(spell.burn_dps, spell.burn_duration)
@@ -92,7 +145,6 @@ func _on_hit_enemy(enemy: Enemy) -> void:
 	if spell.freeze_duration > 0.0:
 		enemy.apply_freeze(spell.freeze_duration)
 		_spawn_ring_fx(enemy.global_position, spell.secondary_color, radius, spell.area_radius if spell.area_radius > 0.0 else 56.0, 0.28)
-		# Small frost splash chills nearby enemies too
 		if spell.area_radius > 0.0 and enemies_root != null:
 			for node in enemies_root.get_children():
 				if node is Enemy and is_instance_valid(node) and node != enemy:
@@ -102,9 +154,8 @@ func _on_hit_enemy(enemy: Enemy) -> void:
 	if spell.knockback > 0.0:
 		enemy.apply_knockback(direction * spell.knockback)
 
-	_spawn_ring_fx(global_position, spell.color, radius * 0.8, radius * 2.6, 0.2)
+	_spawn_ring_fx(global_position, spell.color, radius * 0.8, radius * 2.8, 0.22)
 
-	# Water bounce behavior
 	if bounces_left > 0:
 		var next_target: Enemy = _find_next_bounce_target(enemy.global_position)
 		if next_target != null:
@@ -116,7 +167,6 @@ func _on_hit_enemy(enemy: Enemy) -> void:
 		queue_free()
 		return
 
-	# Pierce behavior (Wind, Ice shard, Rolling Rock)
 	if pierce_left > 0:
 		pierce_left -= 1
 		return
@@ -126,8 +176,10 @@ func _on_hit_enemy(enemy: Enemy) -> void:
 
 func _explode_aoe() -> void:
 	var blast_r: float = spell.area_radius if spell.area_radius > 0.0 else 96.0
-	_spawn_ring_fx(global_position, spell.color, 12.0, blast_r, 0.30)
-	_spawn_ring_fx(global_position, spell.secondary_color, 6.0, blast_r * 0.72, 0.22)
+	_spawn_ring_fx(global_position, spell.color, 12.0, blast_r, 0.34)
+	_spawn_ring_fx(global_position, spell.secondary_color, 6.0, blast_r * 0.72, 0.24)
+	_spawn_spark_burst(global_position, spell.color, 14)
+
 	if enemies_root == null or not is_instance_valid(enemies_root):
 		return
 	for node in enemies_root.get_children():
@@ -138,13 +190,41 @@ func _explode_aoe() -> void:
 			continue
 		var d: float = global_position.distance_to(enemy.global_position)
 		if d <= blast_r + enemy.radius:
-			enemy.take_damage(spell.damage)
+			enemy.take_damage(spell.damage, true, spell.secondary_color)
 			if spell.burn_duration > 0.0:
 				enemy.apply_burn(spell.burn_dps, spell.burn_duration)
 			var push_dir: Vector2 = (enemy.global_position - global_position).normalized()
 			if push_dir.length_squared() < 0.01:
 				push_dir = direction
 			enemy.apply_knockback(push_dir * spell.knockback)
+
+
+func _spawn_spark_burst(pos: Vector2, color: Color, count: int) -> void:
+	if fx_root == null or not is_instance_valid(fx_root):
+		return
+	var p := CPUParticles2D.new()
+	p.texture = VfxTex.glow_tex()
+	p.material = VfxTex.additive_mat()
+	p.global_position = pos
+	p.one_shot = true
+	p.explosiveness = 0.94
+	p.amount = count
+	p.lifetime = 0.42
+	p.spread = 180.0
+	p.initial_velocity_min = 60.0
+	p.initial_velocity_max = 190.0
+	p.damping_min = 180.0
+	p.damping_max = 260.0
+	p.scale_amount_min = 0.08
+	p.scale_amount_max = 0.20
+	p.color = color.lerp(Color.WHITE, 0.3)
+	p.emitting = true
+	fx_root.add_child(p)
+	var t := get_tree().create_timer(0.6)
+	t.timeout.connect(func():
+		if is_instance_valid(p):
+			p.queue_free()
+	)
 
 
 func _find_next_bounce_target(from_pos: Vector2) -> Enemy:
@@ -188,69 +268,64 @@ func _draw() -> void:
 	match spell.shape:
 		"drop":
 			var pts := PackedVector2Array([
-				Vector2(radius * 1.45, 0),
+				Vector2(radius * 1.5, 0),
 				Vector2(0, -radius * 0.85),
 				Vector2(-radius * 1.05, 0),
 				Vector2(0, radius * 0.85),
 			])
 			draw_colored_polygon(pts, spell.color)
-			draw_circle(Vector2(-radius * 0.15, 0), radius * 0.42, spell.secondary_color)
-			draw_line(Vector2(-radius * 1.1, 0), Vector2(-radius * 2.2, 0), Color(spell.color.r, spell.color.g, spell.color.b, 0.5), 3.0, true)
+			draw_circle(Vector2(radius * 0.15, 0), radius * 0.42, Color(1.0, 1.0, 1.0, 0.85))
 
 		"square":
 			var r: float = radius
 			var rect := Rect2(-r, -r, r * 2.0, r * 2.0)
 			draw_rect(rect, spell.color, true)
-			draw_rect(rect, spell.secondary_color, false, 3.0)
-			draw_rect(Rect2(-r * 0.42, -r * 0.42, r * 0.84, r * 0.84), Color(0.45, 0.31, 0.16), true)
+			draw_rect(rect, Color(0.12, 0.09, 0.06), false, 2.8)
+			draw_rect(Rect2(-r * 0.42, -r * 0.42, r * 0.84, r * 0.84), spell.secondary_color, true)
 
 		"chevron":
 			var pts := PackedVector2Array([
-				Vector2(radius * 1.5, 0),
-				Vector2(-radius * 0.7, -radius * 1.15),
-				Vector2(-radius * 0.1, 0),
-				Vector2(-radius * 0.7, radius * 1.15),
+				Vector2(radius * 1.65, 0),
+				Vector2(-radius * 0.65, -radius * 1.2),
+				Vector2(-radius * 0.05, 0),
+				Vector2(-radius * 0.65, radius * 1.2),
 			])
 			draw_colored_polygon(pts, spell.color)
 			var outline := pts.duplicate()
 			outline.append(pts[0])
-			draw_polyline(outline, spell.secondary_color, 2.2, true)
-			draw_line(Vector2(-radius * 0.5, 0), Vector2(-radius * 2.6, 0), Color(spell.secondary_color.r, spell.secondary_color.g, spell.secondary_color.b, 0.45), 2.5, true)
+			draw_polyline(outline, Color(1.0, 1.0, 1.0, 0.9), 2.2, true)
 
 		"fireball":
-			draw_line(Vector2.ZERO, Vector2(-radius * 2.6, 0), Color(spell.color.r, spell.color.g, spell.color.b, 0.48), radius * 1.45, true)
-			draw_circle(Vector2.ZERO, radius + 4.0, Color(1.0, 0.28, 0.06, 0.4))
+			draw_circle(Vector2.ZERO, radius + 3.0, Color(1.0, 0.25, 0.06, 0.72))
 			draw_circle(Vector2.ZERO, radius, spell.color)
-			draw_circle(Vector2(radius * 0.16, 0), radius * 0.58, spell.secondary_color)
-			draw_arc(Vector2.ZERO, radius + 3.0, 0.0, TAU, 20, Color(1.0, 0.85, 0.35, 0.85), 2.5, true)
+			draw_circle(Vector2(radius * 0.16, 0), radius * 0.56, Color(1.0, 0.96, 0.72))
+			draw_arc(Vector2.ZERO, radius + 4.0, 0.0, TAU, 20, Color(1.0, 0.82, 0.28, 0.88), 2.4, true)
 
 		"crystal":
 			var pts := PackedVector2Array([
-				Vector2(radius * 1.8, 0),
-				Vector2(0, -radius * 0.85),
+				Vector2(radius * 1.9, 0),
+				Vector2(0, -radius * 0.88),
 				Vector2(-radius * 1.35, 0),
-				Vector2(0, radius * 0.85),
+				Vector2(0, radius * 0.88),
 			])
 			draw_colored_polygon(pts, spell.color)
 			var outline := pts.duplicate()
 			outline.append(pts[0])
-			draw_polyline(outline, spell.secondary_color, 2.5, true)
-			draw_line(Vector2(-radius * 0.8, 0), Vector2(radius * 1.2, 0), Color(1.0, 1.0, 1.0, 0.8), 2.0, true)
+			draw_polyline(outline, Color(1.0, 1.0, 1.0, 0.95), 2.5, true)
 
 		"boulder":
 			var pts := PackedVector2Array()
 			for i in range(8):
 				var a: float = (TAU / 8.0) * i
-				var rr: float = radius * (0.9 if i % 2 == 0 else 1.04)
+				var rr: float = radius * (0.9 if i % 2 == 0 else 1.05)
 				pts.append(Vector2(cos(a), sin(a)) * rr)
 			draw_colored_polygon(pts, spell.color)
 			var outline := pts.duplicate()
 			outline.append(pts[0])
-			draw_polyline(outline, spell.secondary_color, 3.5, true)
-			draw_circle(Vector2(-radius * 0.25, -radius * 0.18), radius * 0.26, Color(0.42, 0.32, 0.2))
+			draw_polyline(outline, Color(0.14, 0.10, 0.07), 3.4, true)
+			draw_circle(Vector2(-radius * 0.25, -radius * 0.18), radius * 0.24, spell.secondary_color)
 
 		_:
-			draw_line(Vector2.ZERO, Vector2(-radius * 2.0, 0), Color(spell.color.r, spell.color.g, spell.color.b, 0.5), radius * 1.1, true)
+			draw_circle(Vector2.ZERO, radius + 2.0, Color(spell.color.r, spell.color.g, spell.color.b, 0.65))
 			draw_circle(Vector2.ZERO, radius, spell.color)
-			draw_circle(Vector2(radius * 0.12, 0), radius * 0.55, spell.secondary_color)
-			draw_arc(Vector2.ZERO, radius + 2.0, 0.0, TAU, 16, Color(1.0, 0.7, 0.2, 0.5), 2.0, true)
+			draw_circle(Vector2(radius * 0.12, 0), radius * 0.54, Color(1.0, 0.96, 0.78))

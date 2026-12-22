@@ -26,6 +26,15 @@ var _impact_done: bool = false
 var _wander_timer: float = 0.0
 
 
+func _attach_light(col: Color, energy: float, tex_scale: float) -> void:
+	var light := PointLight2D.new()
+	light.texture = VfxTex.glow_tex()
+	light.color = col
+	light.energy = energy
+	light.texture_scale = tex_scale
+	add_child(light)
+
+
 func setup_area(data: SpellData, pos: Vector2, move_dir: Vector2, enemies: Node2D, fx: Node2D) -> void:
 	spell = data
 	_mode = data.behavior_type
@@ -38,6 +47,13 @@ func setup_area(data: SpellData, pos: Vector2, move_dir: Vector2, enemies: Node2
 	fx_root = fx
 	if _mode == "ice_spikes":
 		rotation = _dir.angle() + PI * 0.5
+		_attach_light(data.color, 0.55, 2.0)
+	elif _mode in ["lava_pool", "meteor", "volcano", "fire_tornado"]:
+		_attach_light(data.color.lerp(data.secondary_color, 0.35), 1.05, 2.6)
+		if _mode == "fire_tornado":
+			material = VfxTex.additive_mat()
+	elif _mode in ["cyclone", "steam_cloud"]:
+		_attach_light(data.color, 0.42, 1.8)
 	queue_redraw()
 
 
@@ -51,6 +67,8 @@ func setup_cone(data: SpellData, origin: Vector2, dir: Vector2, enemies: Node2D,
 	_duration = data.area_duration if data.area_duration > 0.0 else 0.38
 	enemies_root = enemies
 	fx_root = fx
+	material = VfxTex.additive_mat()
+	_attach_light(data.color.lerp(data.secondary_color, 0.4), 1.15, 2.8)
 	var half_ang: float = deg_to_rad(72.0 if _mode == "cold_breeze" else 68.0)
 	_apply_cone_hits(half_ang, _mode == "cold_breeze")
 	queue_redraw()
@@ -63,6 +81,8 @@ func setup_lightning(data: SpellData, origin: Vector2, first_target: Enemy, enem
 	_duration = data.area_duration if data.area_duration > 0.0 else 0.24
 	enemies_root = enemies
 	fx_root = fx
+	material = VfxTex.additive_mat()
+	_attach_light(data.secondary_color, 1.2, 2.6)
 	_build_lightning_chain(first_target, maxi(1, data.bounces))
 	queue_redraw()
 
@@ -76,6 +96,11 @@ func setup_orbit(data: SpellData, p: Player, slot_idx: int, enemies: Node2D, fx:
 	_duration = 0.0 # Persistent while equipped
 	enemies_root = enemies
 	fx_root = fx
+	if _mode == "sun_orbit":
+		material = VfxTex.additive_mat()
+		_attach_light(data.color.lerp(data.secondary_color, 0.3), 1.1, 2.8)
+	elif _mode == "storm_cloud":
+		_attach_light(data.secondary_color, 0.65, 2.1)
 	if player != null:
 		global_position = player.global_position + (Vector2(0, -56) if _mode == "storm_cloud" else Vector2.ZERO)
 	queue_redraw()

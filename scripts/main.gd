@@ -1,10 +1,8 @@
 extends Node2D
 
-## Main prototype scene controller:
-## - XP gem drops & natural level-up
-## - Escalating waves with Weak, Fast, and Tank enemies
-## - Floating damage numbers & subtle camera shake
-## - Grimoire, DEBUG: +1 Level, and DEBUG: +5 pts buttons
+## Main prototype scene controller with dark-fantasy HUD styling,
+## collapsible debug controls, XP gem drops, escalating waves,
+## micro screen-shake, and brief hitstop on heavy kills.
 
 const ENEMY_SCENE := preload("res://scenes/entities/enemy.tscn")
 
@@ -32,6 +30,7 @@ const TANK_RESPAWN_DELAY := 4.5
 @onready var info_label: Label = $HUD/TopLeft/VBox/InfoLabel
 @onready var active_slots_label: Label = $HUD/TopLeft/VBox/ActiveSlotsLabel
 @onready var grimoire_btn: Button = $HUD/TopRight/GrimoireButton
+@onready var debug_toggle_btn: Button = $HUD/TopRight/DebugToggleButton
 @onready var debug_pts_btn: Button = $HUD/TopRight/DebugBonusPtsButton
 @onready var debug_level_btn: Button = $HUD/TopRight/DebugLevelButton
 @onready var toast_label: Label = $HUD/ToastLabel
@@ -51,12 +50,16 @@ var _tank_respawn_queue: Array[float] = []
 var _toast_timer: float = 0.0
 var _shake_strength: float = 0.0
 var _last_hp: float = 100.0
+var _debug_open: bool = false
+var _hitstop_active: bool = false
 
 
 func _ready() -> void:
 	randomize()
 	arena_bg.half_size = ARENA_HALF_SIZE
 	arena_bg.queue_redraw()
+
+	_apply_dark_fantasy_theme()
 
 	player.arena_half_size = ARENA_HALF_SIZE
 	player.joystick = joystick
@@ -71,6 +74,7 @@ func _ready() -> void:
 	camera.limit_bottom = int(ARENA_HALF_SIZE.y + 80.0)
 
 	grimoire_btn.pressed.connect(_on_grimoire_pressed)
+	debug_toggle_btn.pressed.connect(_on_debug_toggle_pressed)
 	debug_pts_btn.pressed.connect(_on_debug_bonus_pts_pressed)
 	debug_level_btn.pressed.connect(_on_debug_level_pressed)
 	restart_button.pressed.connect(_on_restart_pressed)
@@ -86,6 +90,32 @@ func _ready() -> void:
 	GameState.stats_changed.connect(_update_stats_ui)
 
 	_begin_new_run()
+
+
+func _apply_dark_fantasy_theme() -> void:
+	UiTheme.apply_bar(hp_bar, Color(0.68, 0.20, 0.18, 0.95))
+	UiTheme.apply_bar(xp_bar, Color(0.24, 0.68, 0.78, 0.95))
+
+	start_picker_panel.add_theme_stylebox_override("panel", UiTheme.panel_box())
+	level_up_ui.add_theme_stylebox_override("panel", UiTheme.panel_box())
+	game_over_panel.add_theme_stylebox_override("panel", UiTheme.panel_box())
+
+	UiTheme.apply_button(grimoire_btn)
+	UiTheme.apply_button(debug_toggle_btn, Color(0.36, 0.36, 0.38, 0.65))
+	UiTheme.apply_button(debug_pts_btn, Color(0.42, 0.38, 0.28, 0.72))
+	UiTheme.apply_button(debug_level_btn, Color(0.42, 0.38, 0.28, 0.72))
+	UiTheme.apply_button(restart_button)
+
+	UiTheme.apply_button(pick_fire_btn, Color(0.86, 0.34, 0.18, 0.9))
+	UiTheme.apply_button(pick_water_btn, Color(0.26, 0.64, 0.88, 0.9))
+	UiTheme.apply_button(pick_earth_btn, Color(0.44, 0.68, 0.34, 0.9))
+	UiTheme.apply_button(pick_wind_btn, Color(0.84, 0.76, 0.34, 0.9))
+
+
+func _on_debug_toggle_pressed() -> void:
+	_debug_open = not _debug_open
+	debug_pts_btn.visible = _debug_open
+	debug_level_btn.visible = _debug_open
 
 
 func _begin_new_run() -> void:
@@ -120,7 +150,6 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0:
 			toast_label.visible = false
 
-	# Subtle camera shake decay
 	if _shake_strength > 0.1:
 		camera.offset = Vector2(
 			randf_range(-_shake_strength, _shake_strength),
@@ -194,15 +223,27 @@ func _pick_spawn_position(kind: Enemy.EnemyKind) -> Vector2:
 	)
 
 
+func _trigger_hitstop(duration: float) -> void:
+	if _hitstop_active or get_tree().paused:
+		return
+	_hitstop_active = true
+	Engine.time_scale = 0.05
+	var t := get_tree().create_timer(duration, true, false, true)
+	t.timeout.connect(func():
+		Engine.time_scale = 1.0
+		_hitstop_active = false
+	)
+
+
 func _on_enemy_died(enemy: Enemy) -> void:
-	# Drop XP gem
 	var gem := XpGem.new()
 	var gem_color: Color = Color(0.32, 0.88, 1.0)
 	var gem_r: float = 7.0
 	if enemy.kind == Enemy.EnemyKind.TANK:
 		gem_color = Color(0.84, 0.45, 1.0)
 		gem_r = 11.0
-		_shake_strength = maxf(_shake_strength, 6.0)
+		_shake_strength = maxf(_shake_strength, 8.0)
+		_trigger_hitstop(0.035)
 	elif enemy.kind == Enemy.EnemyKind.FAST:
 		gem_color = Color(1.0, 0.78, 0.25)
 		gem_r = 8.0
@@ -210,11 +251,9 @@ func _on_enemy_died(enemy: Enemy) -> void:
 	gem.collected.connect(_on_xp_collected)
 	pickups_root.add_child(gem)
 
-	# Wave progression & respawn queues
 	var wave_up: bool = GameState.record_kill()
 	if wave_up:
-		_show_toast("Wave %d!" % GameState.wave)
-		# Gently escalate enemy count each wave
+		_show_toast("Wave %d" % GameState.wave)
 		if GameState.wave <= 6:
 			_weak_respawn_queue.append(0.8)
 			_fast_respawn_queue.append(1.2)
@@ -261,7 +300,7 @@ func _on_debug_bonus_pts_pressed() -> void:
 	if start_picker_panel.visible or game_over_panel.visible:
 		return
 	GameState.grant_bonus_points(5)
-	_show_toast("+5 synthesis points!")
+	_show_toast("+5 synthesis points")
 
 
 func _on_debug_level_pressed() -> void:
@@ -286,22 +325,27 @@ func _update_stats_ui() -> void:
 	xp_bar.value = float(GameState.xp)
 	xp_label.text = "XP  %d / %d" % [GameState.xp, GameState.xp_to_next]
 
-	var weak_count := 0
-	var fast_count := 0
-	var tank_count := 0
-	for node in enemies_root.get_children():
-		if node is Enemy and is_instance_valid(node) and not (node as Enemy).is_dead():
-			match (node as Enemy).kind:
-				Enemy.EnemyKind.TANK:
-					tank_count += 1
-				Enemy.EnemyKind.FAST:
-					fast_count += 1
-				_:
-					weak_count += 1
-	info_label.text = "Lv %d  |  Wave %d  |  Kills: %d  |  Pts: %d  |  %dw %df %dt" % [
-		GameState.level, GameState.wave, GameState.kills, GameState.points,
-		weak_count, fast_count, tank_count
-	]
+	if _debug_open:
+		var weak_count := 0
+		var fast_count := 0
+		var tank_count := 0
+		for node in enemies_root.get_children():
+			if node is Enemy and is_instance_valid(node) and not (node as Enemy).is_dead():
+				match (node as Enemy).kind:
+					Enemy.EnemyKind.TANK:
+						tank_count += 1
+					Enemy.EnemyKind.FAST:
+						fast_count += 1
+					_:
+						weak_count += 1
+		info_label.text = "Lv %d  •  Wave %d  •  Kills %d  •  Pts %d  (%dw %df %dt)" % [
+			GameState.level, GameState.wave, GameState.kills, GameState.points,
+			weak_count, fast_count, tank_count
+		]
+	else:
+		info_label.text = "Lv %d  •  Wave %d  •  Pts %d" % [
+			GameState.level, GameState.wave, GameState.points
+		]
 
 
 func _update_slots_ui() -> void:
@@ -312,6 +356,6 @@ func _update_slots_ui() -> void:
 			parts.append("[ - ]")
 		else:
 			parts.append("[ %s ]" % GameState.get_spell_display_name(sid))
-	active_slots_label.text = "Active: %s   |   Reserve: %d/%d" % [
+	active_slots_label.text = "%s   •   Res %d/%d" % [
 		" ".join(parts), GameState.get_reserve_count(), GameState.MAX_RESERVE_SLOTS
 	]

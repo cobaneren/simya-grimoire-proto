@@ -1,39 +1,53 @@
 extends Node2D
 class_name ArenaBackground
 
-## Draws the hand-drawn forest ritual clearing ground tile across the arena
-## with a dark earthy border and outer void.
+## Seamless non-repetitive dark-fantasy forest terrain using world-space fBm noise splatting
+## and cool-toned color grading to eliminate visible tile repetition.
 
 const GROUND_TILE_TEX := preload("res://assets/art/ground_tile.png")
-const TILE_SIZE: float = 384.0
+const TERRAIN_SHADER := preload("res://shaders/ground_terrain.gdshader")
 
 @export var half_size: Vector2 = Vector2(900.0, 550.0)
 
+var _terrain_rect: ColorRect = null
+var _shader_mat: ShaderMaterial = null
+
+
+func _ready() -> void:
+	_ensure_terrain()
+	queue_redraw()
+
+
+func _ensure_terrain() -> void:
+	if _terrain_rect != null:
+		_terrain_rect.position = -half_size
+		_terrain_rect.size = half_size * 2.0
+		if _shader_mat != null:
+			_shader_mat.set_shader_parameter("arena_half_size", half_size)
+		return
+
+	_shader_mat = ShaderMaterial.new()
+	_shader_mat.shader = TERRAIN_SHADER
+	_shader_mat.set_shader_parameter("base_tex", GROUND_TILE_TEX)
+	_shader_mat.set_shader_parameter("arena_half_size", half_size)
+
+	_terrain_rect = ColorRect.new()
+	_terrain_rect.position = -half_size
+	_terrain_rect.size = half_size * 2.0
+	_terrain_rect.color = Color.WHITE
+	_terrain_rect.material = _shader_mat
+	_terrain_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_terrain_rect.z_index = -10
+	add_child(_terrain_rect)
+
 
 func _draw() -> void:
+	_ensure_terrain()
 	var rect := Rect2(-half_size, half_size * 2.0)
 
-	# Outer void background (deep muted navy-teal)
-	draw_rect(rect.grow(900.0), Color(0.06, 0.08, 0.11), true)
+	# Outer void background (deep cool charcoal-navy)
+	draw_rect(rect.grow(900.0), Color(0.03, 0.04, 0.06), true)
 
-	# Tiled hand-drawn ground texture across the arena
-	var y: float = -half_size.y
-	while y < half_size.y:
-		var h: float = minf(TILE_SIZE, half_size.y - y)
-		var v_ratio: float = h / TILE_SIZE
-		var x: float = -half_size.x
-		while x < half_size.x:
-			var w: float = minf(TILE_SIZE, half_size.x - x)
-			var u_ratio: float = w / TILE_SIZE
-			var dst_rect := Rect2(x, y, w, h)
-			var src_rect := Rect2(0.0, 0.0, GROUND_TILE_TEX.get_width() * u_ratio, GROUND_TILE_TEX.get_height() * v_ratio)
-			draw_texture_rect_region(GROUND_TILE_TEX, dst_rect, src_rect)
-			x += TILE_SIZE
-		y += TILE_SIZE
-
-	# Subtle darkening vignette edge near the boundary wall
-	draw_rect(rect, Color(0.06, 0.09, 0.12, 0.55), false, 24.0)
-
-	# Stone/earthy border line
-	draw_rect(rect, Color(0.32, 0.28, 0.24), false, 8.0)
-	draw_rect(rect.grow(-4.0), Color(0.14, 0.12, 0.10), false, 3.0)
+	# Broken weathered stone border outline framing the clearing
+	draw_rect(rect.grow(4.0), Color(0.18, 0.19, 0.18), false, 10.0)
+	draw_rect(rect.grow(-1.0), Color(0.08, 0.09, 0.10), false, 4.0)

@@ -73,6 +73,15 @@ func _ready() -> void:
 	GameState.stats_changed.connect(_refresh)
 	GameState.recipes_changed.connect(_rebuild_grimoire)
 
+	UiTheme.apply_button(resume_btn)
+	UiTheme.apply_button(buy_fire_btn, Color(0.86, 0.34, 0.18, 0.9))
+	UiTheme.apply_button(buy_water_btn, Color(0.26, 0.64, 0.88, 0.9))
+	UiTheme.apply_button(buy_earth_btn, Color(0.44, 0.68, 0.34, 0.9))
+	UiTheme.apply_button(buy_wind_btn, Color(0.84, 0.76, 0.34, 0.9))
+	UiTheme.apply_button(merge_btn, Color(0.86, 0.74, 0.38, 0.95))
+	UiTheme.apply_button(discard_btn, Color(0.72, 0.28, 0.26, 0.9))
+	UiTheme.apply_button(clear_btn)
+
 	_rebuild_grimoire()
 	_refresh()
 

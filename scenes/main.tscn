@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/arena_bg.gd" id="2_arena"]
@@ -6,6 +6,10 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/virtual_joystick.tscn" id="4_joy"]
 [ext_resource type="Script" path="res://scripts/spell_caster.gd" id="5_caster"]
 [ext_resource type="PackedScene" path="res://scenes/ui/level_up_ui.tscn" id="6_lui"]
+[ext_resource type="Shader" path="res://shaders/fog_vignette.gdshader" id="7_fog"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_fog"]
+shader = ExtResource("7_fog")
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -26,22 +30,34 @@ script = ExtResource("2_arena")
 [node name="SpellCaster" type="Node" parent="."]
 script = ExtResource("5_caster")
 
+[node name="Atmosphere" type="CanvasLayer" parent="."]
+layer = 0
+
+[node name="FogVignette" type="ColorRect" parent="Atmosphere"]
+material = SubResource("ShaderMaterial_fog")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
 [node name="HUD" type="CanvasLayer" parent="."]
 process_mode = 3
 
 [node name="TopLeft" type="MarginContainer" parent="HUD"]
 anchors_preset = 0
 offset_left = 18.0
-offset_top = 16.0
-offset_right = 620.0
-offset_bottom = 160.0
+offset_top = 14.0
+offset_right = 560.0
+offset_bottom = 136.0
 
 [node name="VBox" type="VBoxContainer" parent="HUD/TopLeft"]
 layout_mode = 2
 theme_override_constants/separation = 5
 
 [node name="HPBar" type="ProgressBar" parent="HUD/TopLeft/VBox"]
-custom_minimum_size = Vector2(260, 24)
+custom_minimum_size = Vector2(236, 22)
 layout_mode = 2
 value = 100.0
 show_percentage = false
@@ -53,15 +69,15 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.95, 0.91, 0.84, 1)
+theme_override_font_sizes/font_size = 12
 text = "HP  100 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="XPBar" type="ProgressBar" parent="HUD/TopLeft/VBox"]
-custom_minimum_size = Vector2(260, 16)
+custom_minimum_size = Vector2(236, 13)
 layout_mode = 2
-modulate = Color(0.42, 0.85, 1, 1)
 value = 0.0
 show_percentage = false
 
@@ -72,54 +88,58 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.92, 0.96, 1, 0.92)
+theme_override_font_sizes/font_size = 10
 text = "XP  0 / 30"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="InfoLabel" type="Label" parent="HUD/TopLeft/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "Lv 1  |  Wave 1  |  Kills: 0  |  Pts: 0  |  0w 0f 0t"
+theme_override_colors/font_color = Color(0.84, 0.80, 0.72, 0.92)
+theme_override_font_sizes/font_size = 13
+text = "Lv 1  •  Wave 1  •  Pts: 0"
 
 [node name="ActiveSlotsLabel" type="Label" parent="HUD/TopLeft/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.9, 0.65, 1)
-theme_override_font_sizes/font_size = 14
-text = "Active: [ - ] [ - ] [ - ] [ - ]   |   Reserve: 0/3"
-
-[node name="ControlsHint" type="Label" parent="HUD/TopLeft/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.8, 0.9, 0.72)
+theme_override_colors/font_color = Color(0.92, 0.84, 0.60, 0.92)
 theme_override_font_sizes/font_size = 12
-text = "Move: WASD / Arrows or Joystick (No Dash)"
+text = "[ - ] [ - ] [ - ] [ - ]   •   Res 0/3"
 
 [node name="TopRight" type="HBoxContainer" parent="HUD"]
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -490.0
-offset_top = 16.0
+offset_left = -520.0
+offset_top = 14.0
 offset_right = -18.0
-offset_bottom = 62.0
+offset_bottom = 58.0
 grow_horizontal = 0
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 alignment = 2
 
+[node name="DebugBonusPtsButton" type="Button" parent="HUD/TopRight"]
+visible = false
+custom_minimum_size = Vector2(118, 38)
+layout_mode = 2
+text = "+5 Pts"
+
+[node name="DebugLevelButton" type="Button" parent="HUD/TopRight"]
+visible = false
+custom_minimum_size = Vector2(126, 38)
+layout_mode = 2
+text = "+1 Level"
+
 [node name="GrimoireButton" type="Button" parent="HUD/TopRight"]
-custom_minimum_size = Vector2(120, 44)
+custom_minimum_size = Vector2(118, 40)
 layout_mode = 2
 text = "Grimoire"
 
-[node name="DebugBonusPtsButton" type="Button" parent="HUD/TopRight"]
-custom_minimum_size = Vector2(130, 44)
+[node name="DebugToggleButton" type="Button" parent="HUD/TopRight"]
+custom_minimum_size = Vector2(54, 40)
 layout_mode = 2
-text = "DEBUG: +5 pts"
-
-[node name="DebugLevelButton" type="Button" parent="HUD/TopRight"]
-custom_minimum_size = Vector2(165, 44)
-layout_mode = 2
-text = "DEBUG: +1 Level"
+tooltip_text = "Toggle Debug Controls"
+text = "DBG"
 
 [node name="ToastLabel" type="Label" parent="HUD"]
 visible = false
@@ -131,7 +151,7 @@ offset_top = 24.0
 offset_right = 240.0
 offset_bottom = 60.0
 grow_horizontal = 2
-theme_override_colors/font_color = Color(1, 0.92, 0.55, 1)
+theme_override_colors/font_color = Color(0.98, 0.88, 0.56, 1)
 theme_override_font_sizes/font_size = 18
 text = "Level Up!"
 horizontal_alignment = 1
@@ -175,14 +195,15 @@ alignment = 1
 
 [node name="Title" type="Label" parent="HUD/StartPickerPanel/Margin/VBox"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.89, 0.78, 1)
 theme_override_font_sizes/font_size = 24
 text = "Choose Starting Element"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="HUD/StartPickerPanel/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.8, 0.85, 0.92, 0.85)
-theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.76, 0.78, 0.80, 0.88)
+theme_override_font_sizes/font_size = 13
 text = "Pick one base spell to begin the run."
 horizontal_alignment = 1
 
@@ -238,6 +259,7 @@ alignment = 1
 
 [node name="Title" type="Label" parent="HUD/GameOverPanel/VBox"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.89, 0.78, 1)
 theme_override_font_sizes/font_size = 24
 text = "You Were Defeated"
 horizontal_alignment = 1
