@@ -3,10 +3,14 @@ class_name Enemy
 
 ## Enemy entity supporting three archetypes (WEAK, FAST, TANK) and modular status effects:
 ## burn, slow, freeze, confuse, knockback, pull, and pin.
+## WEAK uses the hand-drawn horned one-eyed slime sprite with code-driven bounce, squash, flip, and hit flash.
 
 enum EnemyKind { WEAK, FAST, TANK }
 
 signal died(enemy: Enemy)
+
+const SLIME_TEX := preload("res://assets/art/slime.png")
+const SLIME_BASE_SCALE: float = 0.115
 
 @export var kind: EnemyKind = EnemyKind.WEAK
 
@@ -23,6 +27,7 @@ var fx_root: Node2D = null
 var _target: Node2D = null
 var _hit_flash: float = 0.0
 var _dead: bool = false
+var _sprite: Sprite2D = null
 
 # Status effects
 var _burn_timer: float = 0.0
@@ -46,6 +51,7 @@ func setup(enemy_kind: EnemyKind, target: Node2D, half_size: Vector2, wave: int 
 	_target = target
 	arena_half_size = half_size
 	fx_root = fx
+	_visual_time = randf() * TAU
 
 	var hp_mult: float = 1.0 + float(maxi(0, wave - 1)) * 0.14
 	var spd_mult: float = 1.0 + minf(0.45, float(maxi(0, wave - 1)) * 0.05)
@@ -82,11 +88,28 @@ func setup(enemy_kind: EnemyKind, target: Node2D, half_size: Vector2, wave: int 
 		circle.radius = radius
 		col.shape = circle
 
+	_ensure_sprite()
 	queue_redraw()
+
+
+func _ensure_sprite() -> void:
+	if kind == EnemyKind.WEAK:
+		if _sprite == null:
+			_sprite = Sprite2D.new()
+			_sprite.texture = SLIME_TEX
+			_sprite.centered = true
+			_sprite.offset = Vector2(0, -195)
+			_sprite.position = Vector2(0, 12)
+			_sprite.scale = Vector2(SLIME_BASE_SCALE, SLIME_BASE_SCALE)
+			add_child(_sprite)
+		_sprite.visible = true
+	elif _sprite != null:
+		_sprite.visible = false
 
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_ensure_sprite()
 	queue_redraw()
 
 
@@ -157,8 +180,40 @@ func _physics_process(delta: float) -> void:
 	global_position.x = clampf(global_position.x, -limit_x, limit_x)
 	global_position.y = clampf(global_position.y, -limit_y, limit_y)
 
+	_update_slime_anim(move_vel)
+
 	if needs_redraw:
 		queue_redraw()
+
+
+func _update_slime_anim(move_vel: Vector2) -> void:
+	if _sprite == null or not _sprite.visible:
+		return
+
+	if move_vel.x < -2.0:
+		_sprite.flip_h = true
+	elif move_vel.x > 2.0:
+		_sprite.flip_h = false
+
+	var hop_phase: float = _visual_time * (6.2 if _slow_timer <= 0.0 else 3.4)
+	if _freeze_timer > 0.0:
+		_sprite.position = Vector2(0, 12.0)
+		_sprite.scale = Vector2(SLIME_BASE_SCALE, SLIME_BASE_SCALE)
+	else:
+		var hop: float = absf(sin(hop_phase))
+		var sx: float = 1.0 + (0.14 if hop < 0.25 else -0.07) * (1.0 - hop * 0.4)
+		var sy: float = 1.0 + (hop * 0.14 - 0.08)
+		_sprite.position = Vector2(0, 12.0 - hop * 7.5)
+		_sprite.scale = Vector2(SLIME_BASE_SCALE * sx, SLIME_BASE_SCALE * sy)
+
+	if _hit_flash > 0.0:
+		_sprite.modulate = Color(2.4, 2.4, 2.4, 1.0)
+	elif _freeze_timer > 0.0:
+		_sprite.modulate = Color(0.65, 1.1, 1.45, 1.0)
+	elif _slow_timer > 0.0:
+		_sprite.modulate = Color(0.65, 0.9, 1.25, 1.0)
+	else:
+		_sprite.modulate = Color.WHITE
 
 
 func take_damage(amount: float, flash: bool = true, num_color: Color = Color(1.0, 0.96, 0.82)) -> void:
@@ -224,34 +279,34 @@ func is_dead() -> bool:
 
 
 func _draw() -> void:
-	var shadow_offset := Vector2(0, 6)
-	draw_circle(shadow_offset, radius * 0.92, Color(0.0, 0.0, 0.0, 0.25))
+	# Soft oval shadow for all enemies
+	draw_set_transform(Vector2(0, 12 if kind == EnemyKind.WEAK else 6), 0.0, Vector2(1.0, 0.44))
+	draw_circle(Vector2.ZERO, radius * 1.15 if kind == EnemyKind.WEAK else radius * 0.95, Color(0.03, 0.05, 0.07, 0.42))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	var fill: Color
-	var stroke: Color
-	match kind:
-		EnemyKind.TANK:
-			fill = Color(0.56, 0.20, 0.44)
-			stroke = Color(0.95, 0.50, 0.68)
-		EnemyKind.FAST:
-			fill = Color(0.98, 0.68, 0.18)
-			stroke = Color(1.0, 0.92, 0.62)
-		_:
-			fill = Color(0.90, 0.34, 0.34)
-			stroke = Color(1.0, 0.68, 0.62)
+	# WEAK uses the hand-drawn slime sprite; FAST and TANK remain simple shapes for now
+	if kind != EnemyKind.WEAK:
+		var fill: Color
+		var stroke: Color
+		match kind:
+			EnemyKind.TANK:
+				fill = Color(0.56, 0.20, 0.44)
+				stroke = Color(0.95, 0.50, 0.68)
+			_:
+				fill = Color(0.98, 0.68, 0.18)
+				stroke = Color(1.0, 0.92, 0.62)
 
-	if _slow_timer > 0.0:
-		fill = fill.lerp(Color(0.24, 0.68, 1.0), 0.48)
-		stroke = Color(0.75, 0.94, 1.0)
-	if _freeze_timer > 0.0:
-		fill = Color(0.58, 0.92, 1.0)
-		stroke = Color(1.0, 1.0, 1.0)
-	if _hit_flash > 0.0:
-		fill = Color(1.0, 1.0, 1.0)
-		stroke = Color(1.0, 0.92, 0.78)
+		if _slow_timer > 0.0:
+			fill = fill.lerp(Color(0.24, 0.68, 1.0), 0.48)
+			stroke = Color(0.75, 0.94, 1.0)
+		if _freeze_timer > 0.0:
+			fill = Color(0.58, 0.92, 1.0)
+			stroke = Color(1.0, 1.0, 1.0)
+		if _hit_flash > 0.0:
+			fill = Color(1.0, 1.0, 1.0)
+			stroke = Color(1.0, 0.92, 0.78)
 
-	match kind:
-		EnemyKind.TANK:
+		if kind == EnemyKind.TANK:
 			var pts := PackedVector2Array()
 			for i in range(6):
 				var angle: float = (TAU / 6.0) * i - PI / 6.0
@@ -260,7 +315,7 @@ func _draw() -> void:
 			var closed := pts.duplicate()
 			closed.append(pts[0])
 			draw_polyline(closed, stroke, 4.0, true)
-		EnemyKind.FAST:
+		else:
 			var ang: float = velocity.angle() if velocity.length_squared() > 1.0 else 0.0
 			var pts := PackedVector2Array([
 				Vector2(cos(ang), sin(ang)) * (radius * 1.35),
@@ -271,30 +326,29 @@ func _draw() -> void:
 			var closed := pts.duplicate()
 			closed.append(pts[0])
 			draw_polyline(closed, stroke, 2.2, true)
-		_:
-			draw_circle(Vector2.ZERO, radius, fill)
-			draw_arc(Vector2.ZERO, radius, 0.0, TAU, 24, stroke, 2.5, true)
 
 	if _burn_timer > 0.0:
 		var pulse: float = 0.85 + 0.15 * sin(_visual_time * 16.0)
-		draw_arc(Vector2.ZERO, radius + 5.0, 0.0, TAU, 24, Color(1.0, 0.45, 0.12, 0.85 * pulse), 2.5, true)
-		var ember_pos := Vector2(cos(_visual_time * 8.0), sin(_visual_time * 8.0)) * (radius + 6.0)
+		draw_arc(Vector2(0, -6 if kind == EnemyKind.WEAK else 0), radius + 5.0, 0.0, TAU, 24, Color(1.0, 0.45, 0.12, 0.85 * pulse), 2.5, true)
+		var ember_pos := Vector2(cos(_visual_time * 8.0), sin(_visual_time * 8.0) - (0.3 if kind == EnemyKind.WEAK else 0.0)) * (radius + 6.0)
 		draw_circle(ember_pos, 3.8, Color(1.0, 0.82, 0.25))
 
 	if _slow_timer > 0.0 and _freeze_timer <= 0.0:
-		draw_arc(Vector2.ZERO, radius + 2.5, 0.0, TAU, 20, Color(0.4, 0.85, 1.0, 0.7), 2.0, true)
+		draw_arc(Vector2(0, 8 if kind == EnemyKind.WEAK else 0), radius + 2.5, 0.0, TAU, 20, Color(0.4, 0.85, 1.0, 0.7), 2.0, true)
 
 	if _freeze_timer > 0.0:
 		var s: float = radius + 4.0
+		var cy: float = -8.0 if kind == EnemyKind.WEAK else 0.0
 		var box := PackedVector2Array([
-			Vector2(0, -s), Vector2(s, 0), Vector2(0, s), Vector2(-s, 0), Vector2(0, -s)
+			Vector2(0, cy - s), Vector2(s, cy), Vector2(0, cy + s), Vector2(-s, cy), Vector2(0, cy - s)
 		])
 		draw_polyline(box, Color(0.9, 0.98, 1.0, 0.95), 2.5, true)
 
 	if kind == EnemyKind.TANK or current_hp < max_hp:
 		var bar_w: float = radius * 2.0
 		var bar_h: float = 6.0 if kind == EnemyKind.TANK else 4.0
-		var bar_pos := Vector2(-bar_w * 0.5, -radius - 14.0)
+		var top_y: float = -radius - 26.0 if kind == EnemyKind.WEAK else -radius - 14.0
+		var bar_pos := Vector2(-bar_w * 0.5, top_y)
 		var ratio: float = clampf(current_hp / maxf(1.0, max_hp), 0.0, 1.0)
 		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(0.08, 0.08, 0.12, 0.85), true)
 		draw_rect(Rect2(bar_pos + Vector2(1, 1), Vector2((bar_w - 2.0) * ratio, bar_h - 2.0)), Color(0.95, 0.38, 0.38), true)
