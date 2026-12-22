@@ -2,12 +2,13 @@ extends SceneTree
 
 ## Headless smoke test executed locally and in CI before exporting the APK.
 ## Verifies:
-## 1. All 4 base spell .tres resources load cleanly via SpellRegistry.
-## 2. Main scene loads with no missing scripts.
+## 1. All 4 base spell .tres resources and 18 recipes load cleanly via SpellRegistry.
+## 2. Order-independent recipe lookup works (fire+water == water+fire).
 ## 3. Run starts paused with StartPickerPanel visible and no spell auto-equipped.
 ## 4. Picking an element equips it, hides StartPickerPanel, and unpauses the game.
 ## 5. Weak and tank enemies spawn inside the arena.
 ## 6. Player moves when directional input is applied via joystick.
+## 7. Debug +1 Level opens LevelUpUI and pauses; buying & merging works end-to-end.
 
 var _errors: Array[String] = []
 
@@ -22,7 +23,6 @@ func _init() -> void:
 
 
 func _run() -> void:
-	# Wait one frame for autoloads to initialize
 	await process_frame
 
 	var spell_registry := root.get_node_or_null("SpellRegistry")
@@ -32,13 +32,23 @@ func _run() -> void:
 		quit(1)
 		return
 
-	# 1. Check all 4 base spells loaded
+	# 1. Check base spells + 18 recipes
 	for sid in ["fire", "water", "earth", "wind"]:
-		var spell = spell_registry.get_spell(sid)
-		if spell == null:
+		if spell_registry.get_spell(sid) == null:
 			_fail("SpellRegistry failed to load base spell: %s" % sid)
 
-	# 2. Load and instantiate Main scene
+	var all_recipes: Array = spell_registry.get_all_recipes()
+	print("SMOKE_TEST_INFO: Loaded recipes: %d" % all_recipes.size())
+	if all_recipes.size() != 18:
+		_fail("Expected 18 recipes (10 Lv2 + 8 Lv3), got %d" % all_recipes.size())
+
+	# 2. Order-independent lookup check
+	var r1 = spell_registry.find_recipe("fire", "water")
+	var r2 = spell_registry.find_recipe("water", "fire")
+	if r1 == null or r2 == null or r1.result_id != "steam" or r2.result_id != "steam":
+		_fail("Order-independent recipe check failed for fire+water -> steam")
+
+	# 3. Load and instantiate Main scene
 	var main_packed := load("res://scenes/main.tscn") as PackedScene
 	if main_packed == null:
 		_fail("Failed to load res://scenes/main.tscn")
@@ -49,24 +59,19 @@ func _run() -> void:
 	root.add_child(main_node)
 	current_scene = main_node
 
-	# Wait 2 frames for _ready() to run
 	await process_frame
 	await process_frame
 
-	# 3. Verify run starts paused with StartPickerPanel visible and no auto-equipped spell
+	# 4. Run starts paused with StartPickerPanel visible and no auto-equipped spell
 	var picker := main_node.get_node_or_null("HUD/StartPickerPanel") as PanelContainer
-	if picker == null:
-		_fail("StartPickerPanel node not found")
-	elif not picker.visible:
+	if picker == null or not picker.visible:
 		_fail("StartPickerPanel should be visible at run start")
-
 	if not paused:
 		_fail("Game tree should be paused while StartPickerPanel is open")
-
 	if game_state.get_active_count() != 0:
-		_fail("No spell should be auto-equipped before picking (found %d)" % game_state.get_active_count())
+		_fail("No spell should be auto-equipped before picking")
 
-	# 4. Pick starting element (water) via button signal
+	# 5. Pick starting element (water)
 	var pick_water := main_node.get_node_or_null("HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickWaterBtn") as Button
 	if pick_water == null:
 		_fail("PickWaterBtn node not found")
@@ -83,7 +88,7 @@ func _run() -> void:
 	if not game_state.has_active_spell("water"):
 		_fail("Water spell should be equipped after clicking PickWaterBtn")
 
-	# 5. Verify enemies spawned (weak + tank)
+	# 6. Enemies spawned
 	var enemies_root := main_node.get_node_or_null("Enemies") as Node2D
 	if enemies_root == null:
 		_fail("Enemies container node not found")
@@ -97,18 +102,14 @@ func _run() -> void:
 				else:
 					weak_count += 1
 		print("SMOKE_TEST_INFO: Spawned enemies: %d weak, %d tank" % [weak_count, tank_count])
-		if weak_count < 1:
-			_fail("Expected at least 1 weak enemy spawned, got %d" % weak_count)
-		if tank_count < 1:
-			_fail("Expected at least 1 tank enemy spawned, got %d" % tank_count)
+		if weak_count < 1 or tank_count < 1:
+			_fail("Expected weak and tank enemies, got %d weak, %d tank" % [weak_count, tank_count])
 
-	# 6. Verify player movement works via joystick
+	# 7. Player movement via joystick
 	var player := main_node.get_node_or_null("Player") as Player
 	var joystick := main_node.get_node_or_null("HUD/VirtualJoystick") as TouchJoystick
-	if player == null:
-		_fail("Player node not found")
-	elif joystick == null:
-		_fail("VirtualJoystick node not found or wrong script class")
+	if player == null or joystick == null:
+		_fail("Player or TouchJoystick node missing")
 	else:
 		var start_pos := player.global_position
 		joystick.direction = Vector2(1.0, 0.0)
@@ -119,6 +120,37 @@ func _run() -> void:
 		print("SMOKE_TEST_INFO: Player moved %.2f px" % moved_dist)
 		if moved_dist < 5.0:
 			_fail("Player did not move with joystick input (moved %.2f px)" % moved_dist)
+
+	# 8. Level-up + Buy duplicate + Merge Water+Water -> Ice (cost 1 pt)
+	var debug_lvl_btn := main_node.get_node_or_null("HUD/TopRight/DebugLevelButton") as Button
+	var level_up_ui := main_node.get_node_or_null("HUD/LevelUpUI") as PanelContainer
+	if debug_lvl_btn == null or level_up_ui == null:
+		_fail("DebugLevelButton or LevelUpUI missing")
+	else:
+		debug_lvl_btn.pressed.emit()
+		await process_frame
+		if not level_up_ui.visible or not paused:
+			_fail("LevelUpUI should open and pause the game on level-up")
+		if game_state.points != 1:
+			_fail("Expected 1 point after first level-up, got %d" % game_state.points)
+
+		# Buy a duplicate Water (costs 1 pt)
+		var buy_res: String = game_state.buy_base_element("water")
+		if buy_res != "ok" or game_state.get_active_count() != 2:
+			_fail("Buying duplicate Water failed: %s (active=%d)" % [buy_res, game_state.get_active_count()])
+
+		# Grant another level-up so we have 1 pt to merge Water+Water -> Ice
+		game_state.grant_level_up()
+		var merge_res: Dictionary = game_state.merge_slots(
+			{"kind": "active", "index": 0},
+			{"kind": "active", "index": 1}
+		)
+		if not bool(merge_res.get("ok", false)) or str(merge_res.get("result_id", "")) != "ice":
+			_fail("Merge Water+Water -> Ice failed: %s" % str(merge_res))
+		if not game_state.discovered_recipes.has("ice"):
+			_fail("Ice should be marked discovered after merging")
+		if game_state.points != 0:
+			_fail("Expected 0 points after spending 1 pt on Lv2 merge, got %d" % game_state.points)
 
 	if _errors.size() > 0:
 		printerr("SMOKE_TEST_RESULT: FAILED (%d errors)" % _errors.size())

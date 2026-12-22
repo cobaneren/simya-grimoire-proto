@@ -6,6 +6,8 @@ class_name RecipeData
 @export var ingredient_a: String = ""
 @export var ingredient_b: String = ""
 @export var result_id: String = ""
+@export var result_name: String = ""
+@export var result_level: int = 2
 @export var hint: String = ""
 
 

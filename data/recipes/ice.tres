@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="RecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/recipe_data.gd" id="1_rd"]
+
+[resource]
+script = ExtResource("1_rd")
+ingredient_a = "water"
+ingredient_b = "water"
+result_id = "ice"
+result_name = "Ice"
+result_level = 2
+hint = "Deep cold locks foes in place."

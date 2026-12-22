@@ -1,6 +1,6 @@
 extends Node2D
 
-## Main prototype scene controller (Step 2 fix: TouchJoystick rename, typed vars, start element picker).
+## Main prototype scene controller (Step 3: start picker + pause-on-level-up synthesis UI).
 
 const ENEMY_SCENE := preload("res://scenes/entities/enemy.tscn")
 
@@ -22,6 +22,7 @@ const TANK_RESPAWN_DELAY := 4.0
 @onready var hp_label: Label = $HUD/TopLeft/VBox/HPBar/HPLabel
 @onready var info_label: Label = $HUD/TopLeft/VBox/InfoLabel
 @onready var active_slots_label: Label = $HUD/TopLeft/VBox/ActiveSlotsLabel
+@onready var grimoire_btn: Button = $HUD/TopRight/GrimoireButton
 @onready var debug_level_btn: Button = $HUD/TopRight/DebugLevelButton
 @onready var toast_label: Label = $HUD/ToastLabel
 @onready var joystick: TouchJoystick = $HUD/VirtualJoystick
@@ -30,18 +31,13 @@ const TANK_RESPAWN_DELAY := 4.0
 @onready var pick_water_btn: Button = $HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickWaterBtn
 @onready var pick_earth_btn: Button = $HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickEarthBtn
 @onready var pick_wind_btn: Button = $HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickWindBtn
+@onready var level_up_ui: LevelUpUI = $HUD/LevelUpUI
 @onready var game_over_panel: PanelContainer = $HUD/GameOverPanel
 @onready var restart_button: Button = $HUD/GameOverPanel/VBox/RestartButton
-
-@onready var fire_btn: Button = $HUD/DebugEquipBar/Buttons/FireBtn
-@onready var water_btn: Button = $HUD/DebugEquipBar/Buttons/WaterBtn
-@onready var earth_btn: Button = $HUD/DebugEquipBar/Buttons/EarthBtn
-@onready var wind_btn: Button = $HUD/DebugEquipBar/Buttons/WindBtn
 
 var _weak_respawn_queue: Array[float] = []
 var _tank_respawn_queue: Array[float] = []
 var _toast_timer: float = 0.0
-var _debug_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -61,6 +57,7 @@ func _ready() -> void:
 	camera.limit_top = int(-ARENA_HALF_SIZE.y - 80.0)
 	camera.limit_bottom = int(ARENA_HALF_SIZE.y + 80.0)
 
+	grimoire_btn.pressed.connect(_on_grimoire_pressed)
 	debug_level_btn.pressed.connect(_on_debug_level_pressed)
 	restart_button.pressed.connect(_on_restart_pressed)
 	game_over_panel.visible = false
@@ -70,17 +67,6 @@ func _ready() -> void:
 	pick_water_btn.pressed.connect(_on_start_element_picked.bind("water"))
 	pick_earth_btn.pressed.connect(_on_start_element_picked.bind("earth"))
 	pick_wind_btn.pressed.connect(_on_start_element_picked.bind("wind"))
-
-	_debug_buttons = {
-		"fire": fire_btn,
-		"water": water_btn,
-		"earth": earth_btn,
-		"wind": wind_btn,
-	}
-	for raw_id in _debug_buttons.keys():
-		var spell_id: String = str(raw_id)
-		var btn: Button = _debug_buttons[spell_id]
-		btn.pressed.connect(_on_debug_equip_pressed.bind(spell_id))
 
 	GameState.slots_changed.connect(_update_slots_ui)
 	GameState.stats_changed.connect(_update_info_label)
@@ -93,23 +79,22 @@ func _begin_new_run() -> void:
 	player.reset_for_run()
 	spell_caster.reset_cooldowns()
 	game_over_panel.visible = false
+	level_up_ui.visible = false
 	_on_player_hp_changed(player.current_hp, player.max_hp)
 	_spawn_initial_enemies()
 	_update_info_label()
 	_update_slots_ui()
 
-	# Pause until the player picks their starting element
 	start_picker_panel.visible = true
 	get_tree().paused = true
 
 
 func _on_start_element_picked(spell_id: String) -> void:
-	GameState.equip_or_toggle_debug_spell(spell_id)
+	GameState.add_starting_spell(spell_id)
 	start_picker_panel.visible = false
 	get_tree().paused = false
-	var spell: SpellData = SpellRegistry.get_spell(spell_id)
-	var label: String = spell.display_name if spell != null else spell_id
-	_show_toast("Started with %s" % label)
+	var spell_name: String = GameState.get_spell_display_name(spell_id)
+	_show_toast("Started with %s" % spell_name)
 	_update_slots_ui()
 
 
@@ -191,25 +176,22 @@ func _on_player_hp_changed(current_hp: float, max_hp: float) -> void:
 
 
 func _on_player_died() -> void:
+	level_up_ui.visible = false
 	get_tree().paused = true
 	game_over_panel.visible = true
 
 
+func _on_grimoire_pressed() -> void:
+	if start_picker_panel.visible or game_over_panel.visible:
+		return
+	level_up_ui.open_panel()
+
+
 func _on_debug_level_pressed() -> void:
+	if start_picker_panel.visible or game_over_panel.visible:
+		return
 	GameState.grant_level_up()
-	_show_toast("Level %d  (Level-Up UI arrives in Step 3)" % GameState.level)
-
-
-func _on_debug_equip_pressed(spell_id: String) -> void:
-	var result: String = GameState.equip_or_toggle_debug_spell(spell_id)
-	var spell: SpellData = SpellRegistry.get_spell(spell_id)
-	var label: String = spell.display_name if spell != null else spell_id
-	if result == "equipped":
-		_show_toast("Equipped %s" % label)
-	elif result == "removed":
-		_show_toast("Removed %s" % label)
-	else:
-		_show_toast("All 4 active slots are full")
+	level_up_ui.open_panel()
 
 
 func _on_restart_pressed() -> void:
@@ -231,7 +213,9 @@ func _update_info_label() -> void:
 				tank_count += 1
 			else:
 				weak_count += 1
-	info_label.text = "Level: %d   |   Enemies: %d weak, %d tank" % [GameState.level, weak_count, tank_count]
+	info_label.text = "Level: %d  |  Pts: %d  |  Enemies: %d weak, %d tank" % [
+		GameState.level, GameState.points, weak_count, tank_count
+	]
 
 
 func _update_slots_ui() -> void:
@@ -241,16 +225,7 @@ func _update_slots_ui() -> void:
 		if sid == "":
 			parts.append("[ - ]")
 		else:
-			var s: SpellData = SpellRegistry.get_spell(sid)
-			parts.append("[ %s ]" % (s.display_name if s != null else sid))
-	active_slots_label.text = "Active: " + " ".join(parts)
-
-	for raw_id in _debug_buttons.keys():
-		var sid: String = str(raw_id)
-		var btn: Button = _debug_buttons[sid]
-		var s: SpellData = SpellRegistry.get_spell(sid)
-		var name_text: String = s.display_name if s != null else sid
-		if GameState.has_active_spell(sid):
-			btn.text = "✓ " + name_text
-		else:
-			btn.text = name_text
+			parts.append("[ %s ]" % GameState.get_spell_display_name(sid))
+	active_slots_label.text = "Active: %s   |   Reserve: %d/%d" % [
+		" ".join(parts), GameState.get_reserve_count(), GameState.MAX_RESERVE_SLOTS
+	]

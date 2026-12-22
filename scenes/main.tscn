@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/arena_bg.gd" id="2_arena"]
 [ext_resource type="PackedScene" path="res://scenes/entities/player.tscn" id="3_player"]
 [ext_resource type="PackedScene" path="res://scenes/ui/virtual_joystick.tscn" id="4_joy"]
 [ext_resource type="Script" path="res://scripts/spell_caster.gd" id="5_caster"]
+[ext_resource type="PackedScene" path="res://scenes/ui/level_up_ui.tscn" id="6_lui"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -30,8 +31,8 @@ process_mode = 3
 anchors_preset = 0
 offset_left = 18.0
 offset_top = 16.0
-offset_right = 460.0
-offset_bottom = 130.0
+offset_right = 560.0
+offset_bottom = 136.0
 
 [node name="VBox" type="VBoxContainer" parent="HUD/TopLeft"]
 layout_mode = 2
@@ -56,13 +57,13 @@ vertical_alignment = 1
 
 [node name="InfoLabel" type="Label" parent="HUD/TopLeft/VBox"]
 layout_mode = 2
-text = "Level: 1   |   Enemies: 0 weak, 0 tank"
+text = "Level: 1  |  Pts: 0  |  Enemies: 0 weak, 0 tank"
 
 [node name="ActiveSlotsLabel" type="Label" parent="HUD/TopLeft/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.95, 0.9, 0.65, 1)
 theme_override_font_sizes/font_size = 14
-text = "Active: [ - ] [ - ] [ - ] [ - ]"
+text = "Active: [ - ] [ - ] [ - ] [ - ]   |   Reserve: 0/3"
 
 [node name="ControlsHint" type="Label" parent="HUD/TopLeft/VBox"]
 layout_mode = 2
@@ -70,66 +71,27 @@ theme_override_colors/font_color = Color(0.75, 0.8, 0.9, 0.72)
 theme_override_font_sizes/font_size = 13
 text = "Move: WASD / Arrows or Joystick (No Dash)"
 
-[node name="TopRight" type="MarginContainer" parent="HUD"]
+[node name="TopRight" type="HBoxContainer" parent="HUD"]
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -210.0
+offset_left = -350.0
 offset_top = 16.0
 offset_right = -18.0
-offset_bottom = 66.0
+offset_bottom = 62.0
 grow_horizontal = 0
-
-[node name="DebugLevelButton" type="Button" parent="HUD/TopRight"]
-custom_minimum_size = Vector2(180, 44)
-layout_mode = 2
-text = "DEBUG: +1 Level"
-
-[node name="DebugEquipBar" type="VBoxContainer" parent="HUD"]
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -410.0
-offset_top = -86.0
-offset_right = -18.0
-offset_bottom = -16.0
-grow_horizontal = 0
-grow_vertical = 0
-theme_override_constants/separation = 4
-
-[node name="Label" type="Label" parent="HUD/DebugEquipBar"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.85, 0.88, 0.95, 0.78)
-theme_override_font_sizes/font_size = 12
-text = "TEMP DEBUG: Toggle Base Spells (Step 2)"
-horizontal_alignment = 2
-
-[node name="Buttons" type="HBoxContainer" parent="HUD/DebugEquipBar"]
-layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 alignment = 2
 
-[node name="FireBtn" type="Button" parent="HUD/DebugEquipBar/Buttons"]
-custom_minimum_size = Vector2(90, 42)
+[node name="GrimoireButton" type="Button" parent="HUD/TopRight"]
+custom_minimum_size = Vector2(130, 44)
 layout_mode = 2
-text = "Fire"
+text = "Grimoire"
 
-[node name="WaterBtn" type="Button" parent="HUD/DebugEquipBar/Buttons"]
-custom_minimum_size = Vector2(90, 42)
+[node name="DebugLevelButton" type="Button" parent="HUD/TopRight"]
+custom_minimum_size = Vector2(175, 44)
 layout_mode = 2
-text = "Water"
-
-[node name="EarthBtn" type="Button" parent="HUD/DebugEquipBar/Buttons"]
-custom_minimum_size = Vector2(90, 42)
-layout_mode = 2
-text = "Earth"
-
-[node name="WindBtn" type="Button" parent="HUD/DebugEquipBar/Buttons"]
-custom_minimum_size = Vector2(90, 42)
-layout_mode = 2
-text = "Wind"
+text = "DEBUG: +1 Level"
 
 [node name="ToastLabel" type="Label" parent="HUD"]
 visible = false
@@ -224,6 +186,8 @@ custom_minimum_size = Vector2(118, 56)
 layout_mode = 2
 text = "Wind
 (Fast/Pierce)"
+
+[node name="LevelUpUI" parent="HUD" instance=ExtResource("6_lui")]
 
 [node name="GameOverPanel" type="PanelContainer" parent="HUD"]
 visible = false
