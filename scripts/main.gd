@@ -1,6 +1,6 @@
 extends Node2D
 
-## Main prototype scene controller (Step 2: 4 base spells + auto-cast + temp debug equip buttons).
+## Main prototype scene controller (Step 2 fix: TouchJoystick rename, typed vars, start element picker).
 
 const ENEMY_SCENE := preload("res://scenes/entities/enemy.tscn")
 
@@ -24,7 +24,12 @@ const TANK_RESPAWN_DELAY := 4.0
 @onready var active_slots_label: Label = $HUD/TopLeft/VBox/ActiveSlotsLabel
 @onready var debug_level_btn: Button = $HUD/TopRight/DebugLevelButton
 @onready var toast_label: Label = $HUD/ToastLabel
-@onready var joystick: VirtualJoystick = $HUD/VirtualJoystick
+@onready var joystick: TouchJoystick = $HUD/VirtualJoystick
+@onready var start_picker_panel: PanelContainer = $HUD/StartPickerPanel
+@onready var pick_fire_btn: Button = $HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickFireBtn
+@onready var pick_water_btn: Button = $HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickWaterBtn
+@onready var pick_earth_btn: Button = $HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickEarthBtn
+@onready var pick_wind_btn: Button = $HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickWindBtn
 @onready var game_over_panel: PanelContainer = $HUD/GameOverPanel
 @onready var restart_button: Button = $HUD/GameOverPanel/VBox/RestartButton
 
@@ -61,25 +66,50 @@ func _ready() -> void:
 	game_over_panel.visible = false
 	toast_label.visible = false
 
+	pick_fire_btn.pressed.connect(_on_start_element_picked.bind("fire"))
+	pick_water_btn.pressed.connect(_on_start_element_picked.bind("water"))
+	pick_earth_btn.pressed.connect(_on_start_element_picked.bind("earth"))
+	pick_wind_btn.pressed.connect(_on_start_element_picked.bind("wind"))
+
 	_debug_buttons = {
 		"fire": fire_btn,
 		"water": water_btn,
 		"earth": earth_btn,
 		"wind": wind_btn,
 	}
-	for spell_id in _debug_buttons.keys():
+	for raw_id in _debug_buttons.keys():
+		var spell_id: String = str(raw_id)
 		var btn: Button = _debug_buttons[spell_id]
 		btn.pressed.connect(_on_debug_equip_pressed.bind(spell_id))
 
 	GameState.slots_changed.connect(_update_slots_ui)
 	GameState.stats_changed.connect(_update_info_label)
 
-	GameState.reset_run()
-	GameState.equip_or_toggle_debug_spell("fire")
+	_begin_new_run()
 
+
+func _begin_new_run() -> void:
+	GameState.reset_run()
+	player.reset_for_run()
+	spell_caster.reset_cooldowns()
+	game_over_panel.visible = false
 	_on_player_hp_changed(player.current_hp, player.max_hp)
 	_spawn_initial_enemies()
 	_update_info_label()
+	_update_slots_ui()
+
+	# Pause until the player picks their starting element
+	start_picker_panel.visible = true
+	get_tree().paused = true
+
+
+func _on_start_element_picked(spell_id: String) -> void:
+	GameState.equip_or_toggle_debug_spell(spell_id)
+	start_picker_panel.visible = false
+	get_tree().paused = false
+	var spell: SpellData = SpellRegistry.get_spell(spell_id)
+	var label: String = spell.display_name if spell != null else spell_id
+	_show_toast("Started with %s" % label)
 	_update_slots_ui()
 
 
@@ -171,9 +201,9 @@ func _on_debug_level_pressed() -> void:
 
 
 func _on_debug_equip_pressed(spell_id: String) -> void:
-	var result := GameState.equip_or_toggle_debug_spell(spell_id)
-	var spell := SpellRegistry.get_spell(spell_id)
-	var label := spell.display_name if spell != null else spell_id
+	var result: String = GameState.equip_or_toggle_debug_spell(spell_id)
+	var spell: SpellData = SpellRegistry.get_spell(spell_id)
+	var label: String = spell.display_name if spell != null else spell_id
 	if result == "equipped":
 		_show_toast("Equipped %s" % label)
 	elif result == "removed":
@@ -183,15 +213,7 @@ func _on_debug_equip_pressed(spell_id: String) -> void:
 
 
 func _on_restart_pressed() -> void:
-	get_tree().paused = false
-	game_over_panel.visible = false
-	GameState.reset_run()
-	GameState.equip_or_toggle_debug_spell("fire")
-	player.reset_for_run()
-	spell_caster.reset_cooldowns()
-	_spawn_initial_enemies()
-	_update_info_label()
-	_update_slots_ui()
+	_begin_new_run()
 
 
 func _show_toast(message: String) -> void:
@@ -215,18 +237,19 @@ func _update_info_label() -> void:
 func _update_slots_ui() -> void:
 	var parts: Array[String] = []
 	for i in range(GameState.MAX_ACTIVE_SLOTS):
-		var sid := GameState.active_slots[i]
+		var sid: String = GameState.active_slots[i]
 		if sid == "":
 			parts.append("[ - ]")
 		else:
-			var s := SpellRegistry.get_spell(sid)
+			var s: SpellData = SpellRegistry.get_spell(sid)
 			parts.append("[ %s ]" % (s.display_name if s != null else sid))
 	active_slots_label.text = "Active: " + " ".join(parts)
 
-	for sid in _debug_buttons.keys():
+	for raw_id in _debug_buttons.keys():
+		var sid: String = str(raw_id)
 		var btn: Button = _debug_buttons[sid]
-		var s := SpellRegistry.get_spell(sid)
-		var name_text := s.display_name if s != null else sid
+		var s: SpellData = SpellRegistry.get_spell(sid)
+		var name_text: String = s.display_name if s != null else sid
 		if GameState.has_active_spell(sid):
 			btn.text = "✓ " + name_text
 		else:

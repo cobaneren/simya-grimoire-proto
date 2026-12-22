@@ -1,5 +1,5 @@
 extends Control
-class_name VirtualJoystick
+class_name TouchJoystick
 
 ## Simple on-screen virtual joystick supporting multi-touch (by finger index)
 ## and mouse drag for easy testing on PC.

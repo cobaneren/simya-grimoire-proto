@@ -14,7 +14,7 @@ signal died
 var current_hp: float = 100.0
 var facing: Vector2 = Vector2.RIGHT
 var arena_half_size: Vector2 = Vector2(900.0, 550.0)
-var joystick: VirtualJoystick = null
+var joystick: TouchJoystick = null
 
 var _invuln_timer: float = 0.0
 var _flash_timer: float = 0.0

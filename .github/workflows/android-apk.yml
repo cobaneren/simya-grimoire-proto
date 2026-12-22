@@ -120,11 +120,26 @@ jobs:
           export/android/debug_keystore_pass = "${KEYSTORE_PASS}"
           EOF
 
-      - name: Import project and export Android debug APK
+      - name: Import project and run headless smoke test
+        run: |
+          set -euo pipefail
+          godot --headless --path . --import 2>&1 | tee import.log
+          if grep -qE "SCRIPT ERROR:|Parse Error:|Failed to load script" import.log; then
+            echo "::error::Script/parse error detected during Godot import!"
+            exit 1
+          fi
+
+          godot --headless --path . --script res://tests/smoke_test.gd 2>&1 | tee smoke.log
+          if grep -qE "SCRIPT ERROR:|Parse Error:|Failed to load script|SMOKE_TEST_FAIL:|ERROR:" smoke.log; then
+            echo "::error::Error detected during smoke test!"
+            exit 1
+          fi
+          grep -q "SMOKE_TEST_RESULT: PASSED" smoke.log
+
+      - name: Export Android debug APK
         run: |
           set -euo pipefail
           mkdir -p build
-          godot --headless --path . --import || true
           godot --headless --path . --export-debug "Android" "build/${APK_NAME}"
           ls -lh "build/${APK_NAME}"
 
