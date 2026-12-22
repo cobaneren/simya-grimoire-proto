@@ -1,7 +1,8 @@
 extends Node
 class_name SpellCaster
 
-## Automatically casts every equipped active spell slot at the nearest enemy.
+## Automatically casts every equipped active spell slot at the nearest enemy
+## (and maintains persistent orbiting spells like Sandstorm).
 
 var player: Player = null
 var enemies_root: Node2D = null
@@ -9,6 +10,7 @@ var projectiles_root: Node2D = null
 var fx_root: Node2D = null
 
 var _cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _orbit_nodes: Dictionary = {} # slot_index -> SpellEffect
 
 
 func setup(p: Player, enemies: Node2D, projectiles: Node2D, fx: Node2D) -> void:
@@ -16,11 +18,16 @@ func setup(p: Player, enemies: Node2D, projectiles: Node2D, fx: Node2D) -> void:
 	enemies_root = enemies
 	projectiles_root = projectiles
 	fx_root = fx
-	_cooldowns = [0.0, 0.0, 0.0, 0.0]
+	reset_cooldowns()
 
 
 func reset_cooldowns() -> void:
 	_cooldowns = [0.0, 0.0, 0.0, 0.0]
+	for key in _orbit_nodes.keys():
+		var node: Variant = _orbit_nodes[key]
+		if node != null and is_instance_valid(node):
+			(node as Node).queue_free()
+	_orbit_nodes.clear()
 
 
 func _process(delta: float) -> void:
@@ -33,18 +40,27 @@ func _process(delta: float) -> void:
 		if _cooldowns[i] > 0.0:
 			_cooldowns[i] = maxf(0.0, _cooldowns[i] - delta)
 
-		var spell_id := GameState.active_slots[i]
-		if spell_id == "":
+		var spell_id: String = GameState.active_slots[i]
+		var spell: SpellData = SpellRegistry.get_spell(spell_id)
+
+		# Manage persistent orbiting spells (e.g., Sandstorm)
+		if spell != null and spell.behavior_type == "sandstorm_orbit":
+			if not _orbit_nodes.has(i) or not is_instance_valid(_orbit_nodes[i]):
+				var orbit := SpellEffect.new()
+				orbit.setup_orbit(spell, player, i, enemies_root, fx_root)
+				projectiles_root.add_child(orbit)
+				_orbit_nodes[i] = orbit
+			continue
+		elif _orbit_nodes.has(i):
+			var old_orbit: Variant = _orbit_nodes[i]
+			if old_orbit != null and is_instance_valid(old_orbit):
+				(old_orbit as Node).queue_free()
+			_orbit_nodes.erase(i)
+
+		if spell == null or _cooldowns[i] > 0.0:
 			continue
 
-		if _cooldowns[i] > 0.0:
-			continue
-
-		var spell := SpellRegistry.get_spell(spell_id)
-		if spell == null:
-			continue
-
-		var target := _find_nearest_enemy(spell.range_limit)
+		var target: Enemy = _find_nearest_enemy(spell.range_limit)
 		if target == null:
 			continue
 
@@ -54,14 +70,14 @@ func _process(delta: float) -> void:
 
 func _find_nearest_enemy(max_range: float) -> Enemy:
 	var best: Enemy = null
-	var best_dist := max_range
+	var best_dist: float = max_range
 	for node in enemies_root.get_children():
 		if not (node is Enemy) or not is_instance_valid(node):
 			continue
-		var enemy := node as Enemy
+		var enemy: Enemy = node as Enemy
 		if enemy.is_dead():
 			continue
-		var d := player.global_position.distance_to(enemy.global_position)
+		var d: float = player.global_position.distance_to(enemy.global_position)
 		if d < best_dist:
 			best_dist = d
 			best = enemy
@@ -69,17 +85,38 @@ func _find_nearest_enemy(max_range: float) -> Enemy:
 
 
 func _cast_spell(spell: SpellData, target: Enemy) -> void:
-	var dir := (target.global_position - player.global_position).normalized()
+	var dir: Vector2 = (target.global_position - player.global_position).normalized()
 	if dir.length_squared() < 0.01:
 		dir = player.facing
-	var spawn_pos := player.global_position + dir * (player.radius + 8.0)
+	var spawn_pos: Vector2 = player.global_position + dir * (player.radius + 8.0)
 
-	var proj := SpellProjectile.new()
-	proj.setup(spell, spawn_pos, dir, enemies_root, fx_root)
-	projectiles_root.add_child(proj)
+	match spell.behavior_type:
+		"cyclone":
+			var eff := SpellEffect.new()
+			eff.setup_area(spell, spawn_pos, dir, enemies_root, fx_root)
+			projectiles_root.add_child(eff)
 
-	# Tiny cast ring feedback
-	if fx_root != null and is_instance_valid(fx_root):
-		var burst := SpellBurst.new()
-		burst.setup_ring(spawn_pos, spell.secondary_color, 3.0, 14.0, 0.14)
-		fx_root.add_child(burst)
+		"steam_cloud", "lava_pool", "mud_pool":
+			var eff := SpellEffect.new()
+			eff.setup_area(spell, target.global_position, Vector2.ZERO, enemies_root, fx_root)
+			projectiles_root.add_child(eff)
+
+		"flame_wave":
+			var eff := SpellEffect.new()
+			eff.setup_cone(spell, player.global_position, dir, enemies_root, fx_root)
+			projectiles_root.add_child(eff)
+
+		"lightning_chain":
+			var eff := SpellEffect.new()
+			eff.setup_lightning(spell, player.global_position, target, enemies_root, fx_root)
+			projectiles_root.add_child(eff)
+
+		_:
+			var proj := SpellProjectile.new()
+			proj.setup(spell, spawn_pos, dir, enemies_root, fx_root)
+			projectiles_root.add_child(proj)
+
+			if fx_root != null and is_instance_valid(fx_root):
+				var burst := SpellBurst.new()
+				burst.setup_ring(spawn_pos, spell.secondary_color, 3.0, 14.0, 0.14)
+				fx_root.add_child(burst)

@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "ice"
+display_name = "Ice"
+level = 2
+color = Color(0.5, 0.9, 1.0, 1)
+secondary_color = Color(0.92, 0.99, 1.0, 1)
+shape = "crystal"
+description = "Freezes enemies solid on hit."
+hint = "Deep cold locks foes in place."
+behavior_type = "ice_shard"
+damage = 22.0
+cooldown = 1.35
+projectile_speed = 440.0
+projectile_radius = 13.0
+projectile_lifetime = 2.2
+range_limit = 650.0
+bounces = 0
+pierce = 1
+knockback = 40.0
+burn_dps = 0.0
+burn_duration = 0.0
+slow_factor = 0.55
+slow_duration = 2.0
+freeze_duration = 2.2
+confuse_duration = 0.0
+area_radius = 62.0
+area_duration = 0.0

@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "rock"
+display_name = "Rock"
+level = 2
+color = Color(0.68, 0.55, 0.36, 1)
+secondary_color = Color(0.9, 0.8, 0.62, 1)
+shape = "boulder"
+description = "Rolls forward, crushing and knocking back enemies."
+hint = "Heavy stone rolls and crushes."
+behavior_type = "rolling_rock"
+damage = 24.0
+cooldown = 1.9
+projectile_speed = 250.0
+projectile_radius = 24.0
+projectile_lifetime = 3.2
+range_limit = 680.0
+bounces = 0
+pierce = 99
+knockback = 320.0
+burn_dps = 0.0
+burn_duration = 0.0
+slow_factor = 1.0
+slow_duration = 0.0
+freeze_duration = 0.0
+confuse_duration = 0.0
+area_radius = 0.0
+area_duration = 0.0

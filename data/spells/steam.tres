@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "steam"
+display_name = "Steam"
+level = 2
+color = Color(0.82, 0.86, 0.92, 1)
+secondary_color = Color(0.96, 0.98, 1.0, 1)
+shape = "cloud"
+description = "Spawns a hissing cloud that confuses enemies."
+hint = "Hissing cloud confuses enemies."
+behavior_type = "steam_cloud"
+damage = 5.0
+cooldown = 2.5
+projectile_speed = 0.0
+projectile_radius = 16.0
+projectile_lifetime = 3.5
+range_limit = 580.0
+bounces = 0
+pierce = 0
+knockback = 0.0
+burn_dps = 0.0
+burn_duration = 0.0
+slow_factor = 0.85
+slow_duration = 1.0
+freeze_duration = 0.0
+confuse_duration = 2.4
+area_radius = 112.0
+area_duration = 3.5

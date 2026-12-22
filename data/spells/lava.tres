@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "lava"
+display_name = "Lava"
+level = 2
+color = Color(1.0, 0.3, 0.08, 1)
+secondary_color = Color(1.0, 0.72, 0.16, 1)
+shape = "pool"
+description = "Creates a molten pool that burns enemies inside."
+hint = "Molten ground burns walkers."
+behavior_type = "lava_pool"
+damage = 10.0
+cooldown = 2.6
+projectile_speed = 0.0
+projectile_radius = 18.0
+projectile_lifetime = 4.2
+range_limit = 540.0
+bounces = 0
+pierce = 0
+knockback = 0.0
+burn_dps = 10.0
+burn_duration = 3.0
+slow_factor = 0.8
+slow_duration = 0.8
+freeze_duration = 0.0
+confuse_duration = 0.0
+area_radius = 88.0
+area_duration = 4.2

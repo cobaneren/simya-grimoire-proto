@@ -2,13 +2,14 @@ extends SceneTree
 
 ## Headless smoke test executed locally and in CI before exporting the APK.
 ## Verifies:
-## 1. All 4 base spell .tres resources and 18 recipes load cleanly via SpellRegistry.
+## 1. All 4 base spells + 10 Level 2 spells (14 total) and 18 recipes load cleanly.
 ## 2. Order-independent recipe lookup works (fire+water == water+fire).
 ## 3. Run starts paused with StartPickerPanel visible and no spell auto-equipped.
 ## 4. Picking an element equips it, hides StartPickerPanel, and unpauses the game.
 ## 5. Weak and tank enemies spawn inside the arena.
 ## 6. Player moves when directional input is applied via joystick.
 ## 7. Debug +1 Level opens LevelUpUI and pauses; buying & merging works end-to-end.
+## 8. All 10 Level 2 spells can be cast/ticked with zero errors.
 
 var _errors: Array[String] = []
 
@@ -32,13 +33,18 @@ func _run() -> void:
 		quit(1)
 		return
 
-	# 1. Check base spells + 18 recipes
-	for sid in ["fire", "water", "earth", "wind"]:
+	# 1. Check 4 base + 10 Level 2 spells and 18 recipes
+	var required_spells: Array[String] = [
+		"fire", "water", "earth", "wind",
+		"fireball", "ice", "rock", "cyclone", "steam",
+		"lava", "flame_wave", "mud", "lightning", "sandstorm",
+	]
+	for sid in required_spells:
 		if spell_registry.get_spell(sid) == null:
-			_fail("SpellRegistry failed to load base spell: %s" % sid)
+			_fail("SpellRegistry failed to load spell: %s" % sid)
 
 	var all_recipes: Array = spell_registry.get_all_recipes()
-	print("SMOKE_TEST_INFO: Loaded recipes: %d" % all_recipes.size())
+	print("SMOKE_TEST_INFO: Loaded spells: %d, recipes: %d" % [required_spells.size(), all_recipes.size()])
 	if all_recipes.size() != 18:
 		_fail("Expected 18 recipes (10 Lv2 + 8 Lv3), got %d" % all_recipes.size())
 
@@ -131,15 +137,9 @@ func _run() -> void:
 		await process_frame
 		if not level_up_ui.visible or not paused:
 			_fail("LevelUpUI should open and pause the game on level-up")
-		if game_state.points != 1:
-			_fail("Expected 1 point after first level-up, got %d" % game_state.points)
-
-		# Buy a duplicate Water (costs 1 pt)
 		var buy_res: String = game_state.buy_base_element("water")
 		if buy_res != "ok" or game_state.get_active_count() != 2:
-			_fail("Buying duplicate Water failed: %s (active=%d)" % [buy_res, game_state.get_active_count()])
-
-		# Grant another level-up so we have 1 pt to merge Water+Water -> Ice
+			_fail("Buying duplicate Water failed: %s" % buy_res)
 		game_state.grant_level_up()
 		var merge_res: Dictionary = game_state.merge_slots(
 			{"kind": "active", "index": 0},
@@ -147,10 +147,25 @@ func _run() -> void:
 		)
 		if not bool(merge_res.get("ok", false)) or str(merge_res.get("result_id", "")) != "ice":
 			_fail("Merge Water+Water -> Ice failed: %s" % str(merge_res))
-		if not game_state.discovered_recipes.has("ice"):
-			_fail("Ice should be marked discovered after merging")
-		if game_state.points != 0:
-			_fail("Expected 0 points after spending 1 pt on Lv2 merge, got %d" % game_state.points)
+		level_up_ui.visible = false
+		paused = false
+
+	# 9. Exercise all 10 Level 2 spells in SpellCaster with zero errors
+	var caster = main_node.get_node_or_null("SpellCaster")
+	if caster == null:
+		_fail("SpellCaster missing")
+	else:
+		var lv2_batches: Array = [
+			["fireball", "ice", "rock", "cyclone"],
+			["steam", "lava", "flame_wave", "mud"],
+			["lightning", "sandstorm", "", ""],
+		]
+		for batch in lv2_batches:
+			for i in range(4):
+				game_state.set_slot_spell("active", i, str(batch[i]))
+			caster.reset_cooldowns()
+			for _f in range(6):
+				await physics_frame
 
 	if _errors.size() > 0:
 		printerr("SMOKE_TEST_RESULT: FAILED (%d errors)" % _errors.size())

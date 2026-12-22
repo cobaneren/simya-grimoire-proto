@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SpellData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/spell_data.gd" id="1_sd"]
+
+[resource]
+script = ExtResource("1_sd")
+id = "flame_wave"
+display_name = "Flame Wave"
+level = 2
+color = Color(1.0, 0.56, 0.14, 1)
+secondary_color = Color(1.0, 0.9, 0.42, 1)
+shape = "cone"
+description = "Wide roaring cone of flame in front of you."
+hint = "Wide roaring cone of fire."
+behavior_type = "flame_wave"
+damage = 20.0
+cooldown = 1.5
+projectile_speed = 0.0
+projectile_radius = 20.0
+projectile_lifetime = 0.38
+range_limit = 420.0
+bounces = 0
+pierce = 0
+knockback = 90.0
+burn_dps = 8.0
+burn_duration = 2.5
+slow_factor = 1.0
+slow_duration = 0.0
+freeze_duration = 0.0
+confuse_duration = 0.0
+area_radius = 210.0
+area_duration = 0.38
