@@ -228,7 +228,7 @@ func take_damage(amount: float, flash: bool = true, num_color: Color = Color(1.0
 		return
 	current_hp = maxf(0.0, current_hp - amount)
 	if flash:
-		_hit_flash = 0.085 # crisp 2-3 frame white pixel silhouette flash
+		_hit_flash = 0.052 # crisp 2-frame pure white pixel silhouette flash
 
 	if fx_root != null and is_instance_valid(fx_root) and amount >= 1.5:
 		var dn := DamageNumber.new()
@@ -247,32 +247,30 @@ func _spawn_death_fx() -> void:
 	if fx_root == null or not is_instance_valid(fx_root):
 		return
 
+	# Brief fading pixel ink stain on the ground
 	var decal := InkDecal.new()
-	var sc: float = 1.9 if kind == EnemyKind.TANK else (1.05 if kind == EnemyKind.FAST else 1.2)
+	var sc: float = 1.9 if kind == EnemyKind.TANK else (1.0 if kind == EnemyKind.FAST else 1.2)
 	decal.setup(global_position + Vector2(0, 10), sc)
 	fx_root.add_child(decal)
 
-	var p := CPUParticles2D.new()
-	p.texture = VfxTex.ink_tex()
-	p.global_position = global_position
-	p.one_shot = true
-	p.explosiveness = 0.92
-	p.amount = 18 if kind == EnemyKind.TANK else 10
-	p.lifetime = 0.55
-	p.spread = 180.0
-	p.initial_velocity_min = 45.0
-	p.initial_velocity_max = 155.0 if kind == EnemyKind.TANK else 115.0
-	p.damping_min = 120.0
-	p.damping_max = 220.0
-	p.scale_amount_min = 0.5
-	p.scale_amount_max = 1.35 if kind == EnemyKind.TANK else 0.9
-	p.color = Color(0.08, 0.10, 0.11, 0.9)
-	p.emitting = true
-	fx_root.add_child(p)
-	var timer := get_tree().create_timer(0.8)
-	timer.timeout.connect(func():
-		if is_instance_valid(p):
-			p.queue_free()
+	# 6-frame dissolving dark ink/smoke pixel burst
+	var burst := PixelDeathBurst.new()
+	var b_scale: float = 1.7 if kind == EnemyKind.TANK else (1.05 if kind == EnemyKind.FAST else 1.15)
+	burst.setup(global_position, b_scale)
+	fx_root.add_child(burst)
+
+	# Crisp dark ink pixel droplets scattering outward
+	VfxTex.spawn_pixel_burst(
+		fx_root,
+		global_position,
+		Color("#2c3038"),
+		Color("#18141c"),
+		14 if kind == EnemyKind.TANK else 7,
+		45.0,
+		150.0 if kind == EnemyKind.TANK else 110.0,
+		0.36,
+		false,
+		false
 	)
 
 
@@ -464,7 +462,7 @@ static func _bake_pair(grid: Array[String]) -> Array[ImageTexture]:
 	flash_img.fill(Color(0, 0, 0, 0))
 
 	var outline_col: Color = PALETTE["O"]
-	var flash_col := Color("#fff7eb")
+	var flash_col := Color.WHITE
 
 	# Pass 1: 4-connected 1px dark charcoal outline (#18141c)
 	for y in range(h):

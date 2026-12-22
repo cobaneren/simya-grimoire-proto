@@ -5,6 +5,11 @@ extends Node
 signal slots_changed
 signal stats_changed
 signal recipes_changed
+signal screen_shake_requested(strength: float)
+
+
+func request_screen_shake(strength: float) -> void:
+	screen_shake_requested.emit(strength)
 
 const MAX_ACTIVE_SLOTS: int = 4
 const MAX_RESERVE_SLOTS: int = 3

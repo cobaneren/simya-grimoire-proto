@@ -22,6 +22,7 @@ const TANK_RESPAWN_DELAY := 4.5
 @onready var player: Player = $Player
 @onready var camera: Camera2D = $Player/Camera2D
 @onready var spell_caster: SpellCaster = $SpellCaster
+@onready var atmosphere: AtmosphereLayer = $Atmosphere
 
 @onready var hp_bar: ProgressBar = $HUD/TopLeft/VBox/HPBar
 @onready var hp_label: Label = $HUD/TopLeft/VBox/HPBar/HPLabel
@@ -88,6 +89,7 @@ func _ready() -> void:
 
 	GameState.slots_changed.connect(_update_slots_ui)
 	GameState.stats_changed.connect(_update_stats_ui)
+	GameState.screen_shake_requested.connect(_on_screen_shake_requested)
 
 	_begin_new_run()
 
@@ -275,10 +277,18 @@ func _on_xp_collected(amount: int) -> void:
 		level_up_ui.open_panel()
 
 
+func _on_screen_shake_requested(strength: float) -> void:
+	_shake_strength = maxf(_shake_strength, strength)
+
+
 func _on_player_hp_changed(current_hp: float, max_hp: float) -> void:
 	if current_hp < _last_hp:
-		_shake_strength = maxf(_shake_strength, 7.5)
+		_shake_strength = maxf(_shake_strength, 6.5)
+		if atmosphere != null:
+			atmosphere.trigger_damage_flash()
 	_last_hp = current_hp
+	if atmosphere != null:
+		atmosphere.set_hp_ratio(current_hp / maxf(1.0, max_hp))
 	hp_bar.max_value = max_hp
 	hp_bar.value = current_hp
 	hp_label.text = "HP  %d / %d" % [int(ceil(current_hp)), int(max_hp)]

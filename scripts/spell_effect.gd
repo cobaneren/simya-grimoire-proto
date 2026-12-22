@@ -26,13 +26,27 @@ var _impact_done: bool = false
 var _wander_timer: float = 0.0
 
 
+const PIXEL_SCALE: int = 4
+const MERGED_VIOLET := Color("#b56cff")
+const MERGED_GOLD := Color("#ffd166")
+
+
 func _attach_light(col: Color, energy: float, tex_scale: float) -> void:
 	var light := PointLight2D.new()
 	light.texture = VfxTex.glow_tex()
 	light.color = col
 	light.energy = energy
 	light.texture_scale = tex_scale
+	light.blend_mode = Light2D.BLEND_MODE_ADD
 	add_child(light)
+
+	var halo := Sprite2D.new()
+	halo.texture = VfxTex.glow_tex()
+	halo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	halo.material = VfxTex.additive_mat()
+	halo.modulate = Color(col.r, col.g, col.b, 0.34)
+	halo.scale = Vector2(tex_scale * 0.45, tex_scale * 0.45)
+	add_child(halo)
 
 
 func setup_area(data: SpellData, pos: Vector2, move_dir: Vector2, enemies: Node2D, fx: Node2D) -> void:
@@ -47,13 +61,16 @@ func setup_area(data: SpellData, pos: Vector2, move_dir: Vector2, enemies: Node2
 	fx_root = fx
 	if _mode == "ice_spikes":
 		rotation = _dir.angle() + PI * 0.5
-		_attach_light(data.color, 0.55, 2.0)
+		_attach_light(Color("#6ef2ff"), 0.85, 2.4)
+		VfxTex.spawn_pixel_burst(fx_root, pos, MERGED_GOLD, MERGED_VIOLET, 10, 60.0, 175.0, 0.35, true, true)
 	elif _mode in ["lava_pool", "meteor", "volcano", "fire_tornado"]:
-		_attach_light(data.color.lerp(data.secondary_color, 0.35), 1.05, 2.6)
+		_attach_light(data.color.lerp(Color("#ffd166"), 0.38), 1.35, 3.2)
 		if _mode == "fire_tornado":
 			material = VfxTex.additive_mat()
 	elif _mode in ["cyclone", "steam_cloud"]:
-		_attach_light(data.color, 0.42, 1.8)
+		_attach_light(Color("#5ef2ff"), 0.72, 2.4)
+	elif _mode in ["mud_pool", "swamp_pool"]:
+		_attach_light(Color("#a88b52"), 0.55, 2.2)
 	queue_redraw()
 
 
@@ -68,7 +85,9 @@ func setup_cone(data: SpellData, origin: Vector2, dir: Vector2, enemies: Node2D,
 	enemies_root = enemies
 	fx_root = fx
 	material = VfxTex.additive_mat()
-	_attach_light(data.color.lerp(data.secondary_color, 0.4), 1.15, 2.8)
+	var lcol: Color = Color("#6ef2ff") if _mode == "cold_breeze" else Color("#ff9838")
+	_attach_light(lcol, 1.45, 3.4)
+	VfxTex.spawn_pixel_burst(fx_root, origin + _dir * 45.0, MERGED_GOLD, MERGED_VIOLET, 10, 80.0, 220.0, 0.32, true, false)
 	var half_ang: float = deg_to_rad(72.0 if _mode == "cold_breeze" else 68.0)
 	_apply_cone_hits(half_ang, _mode == "cold_breeze")
 	queue_redraw()
@@ -82,7 +101,7 @@ func setup_lightning(data: SpellData, origin: Vector2, first_target: Enemy, enem
 	enemies_root = enemies
 	fx_root = fx
 	material = VfxTex.additive_mat()
-	_attach_light(data.secondary_color, 1.2, 2.6)
+	_attach_light(Color("#8ef7ff"), 1.5, 3.2)
 	_build_lightning_chain(first_target, maxi(1, data.bounces))
 	queue_redraw()
 
@@ -98,9 +117,11 @@ func setup_orbit(data: SpellData, p: Player, slot_idx: int, enemies: Node2D, fx:
 	fx_root = fx
 	if _mode == "sun_orbit":
 		material = VfxTex.additive_mat()
-		_attach_light(data.color.lerp(data.secondary_color, 0.3), 1.1, 2.8)
+		_attach_light(Color("#ffbe42"), 1.35, 3.4)
 	elif _mode == "storm_cloud":
-		_attach_light(data.secondary_color, 0.65, 2.1)
+		_attach_light(Color("#70e6ff"), 0.85, 2.5)
+	elif _mode == "sandstorm_orbit":
+		_attach_light(Color("#e9c46a"), 0.65, 2.3)
 	if player != null:
 		global_position = player.global_position + (Vector2(0, -56) if _mode == "storm_cloud" else Vector2.ZERO)
 	queue_redraw()
@@ -320,13 +341,16 @@ func _tick_ice_spikes_wall() -> void:
 
 
 func _trigger_meteor_impact() -> void:
+	GameState.request_screen_shake(6.2)
 	if fx_root != null and is_instance_valid(fx_root):
 		var b1 := SpellBurst.new()
-		b1.setup_ring(global_position, spell.color, 18.0, _radius * 1.15, 0.36)
+		b1.setup_ring(global_position, spell.color, 18.0, _radius * 1.15, 0.36, true)
 		fx_root.add_child(b1)
 		var b2 := SpellBurst.new()
-		b2.setup_ring(global_position, spell.secondary_color, 10.0, _radius * 0.85, 0.25)
+		b2.setup_ring(global_position, spell.secondary_color, 10.0, _radius * 0.85, 0.25, false)
 		fx_root.add_child(b2)
+		VfxTex.spawn_pixel_burst(fx_root, global_position, Color("#fff4c2"), Color("#d94e41"), 18, 85.0, 250.0, 0.44, true, false)
+		VfxTex.spawn_pixel_burst(fx_root, global_position, MERGED_GOLD, MERGED_VIOLET, 14, 95.0, 270.0, 0.46, true, true)
 	if enemies_root == null or not is_instance_valid(enemies_root):
 		return
 	for node in enemies_root.get_children():
@@ -353,8 +377,9 @@ func _spew_volcano_lava() -> void:
 		line.setup_line(global_position, splash_pos, spell.secondary_color, 0.22)
 		fx_root.add_child(line)
 		var ring := SpellBurst.new()
-		ring.setup_ring(splash_pos, spell.color, 8.0, 56.0, 0.32)
+		ring.setup_ring(splash_pos, spell.color, 8.0, 56.0, 0.32, true)
 		fx_root.add_child(ring)
+		VfxTex.spawn_pixel_burst(fx_root, splash_pos, MERGED_GOLD, Color("#d94e41"), 9, 45.0, 145.0, 0.34, true, false)
 	if enemies_root == null or not is_instance_valid(enemies_root):
 		return
 	for node in enemies_root.get_children():
