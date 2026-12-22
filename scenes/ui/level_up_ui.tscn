@@ -75,25 +75,25 @@ layout_mode = 2
 theme_override_constants/separation = 10
 
 [node name="BuyFireBtn" type="Button" parent="Margin/RootVBox/BodyHBox/LeftCol/BuyRow"]
-custom_minimum_size = Vector2(104, 54)
+custom_minimum_size = Vector2(124, 64)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "FIRE (1)"
 
 [node name="BuyWaterBtn" type="Button" parent="Margin/RootVBox/BodyHBox/LeftCol/BuyRow"]
-custom_minimum_size = Vector2(104, 54)
+custom_minimum_size = Vector2(124, 64)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "WATER (1)"
 
 [node name="BuyEarthBtn" type="Button" parent="Margin/RootVBox/BodyHBox/LeftCol/BuyRow"]
-custom_minimum_size = Vector2(104, 54)
+custom_minimum_size = Vector2(124, 64)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "EARTH (1)"
 
 [node name="BuyWindBtn" type="Button" parent="Margin/RootVBox/BodyHBox/LeftCol/BuyRow"]
-custom_minimum_size = Vector2(104, 54)
+custom_minimum_size = Vector2(124, 64)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "WIND (1)"

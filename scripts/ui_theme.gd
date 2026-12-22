@@ -90,24 +90,20 @@ static func _make_pixel_frame_texture(
 	border: Color,
 	inner_shadow: Color,
 	bevel_light: bool = true,
-	corner_studs: bool = true
+	corner_studs: bool = true,
+	stud_override: Color = Color(0, 0, 0, 0)
 ) -> ImageTexture:
-	# 24x24 pixel-art 9-patch texture on a crisp 2px border scale:
-	# 0..1: outer dark charcoal outline (#18141c)
-	# 2..3: crisp 2px pixel border (bronze or elemental color)
-	# 4..5: subtle dark inner shadow along top/left & faint edge depth
-	# 6..17: stretchable interior
 	var s := 24
 	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
 	img.fill(bg)
 
-	var border_hi: Color = border.lightened(0.24) if bevel_light else border
+	var has_dual: bool = (stud_override.a > 0.05)
+	var border_hi: Color = stud_override if has_dual else (border.lightened(0.24) if bevel_light else border)
 	var border_lo: Color = border.darkened(0.26)
-	var stud_col: Color = border.lightened(0.38)
+	var stud_col: Color = stud_override if has_dual else border.lightened(0.38)
 
 	for y in range(s):
 		for x in range(s):
-			# Outer 2px dark charcoal outline (with subtle 1px notched pixel corners)
 			var is_outer_corner := (x == 0 or x == s - 1) and (y == 0 or y == s - 1)
 			if is_outer_corner:
 				img.set_pixel(x, y, Color(0, 0, 0, 0))
@@ -116,7 +112,6 @@ static func _make_pixel_frame_texture(
 				img.set_pixel(x, y, OUTLINE)
 				continue
 
-			# Crisp 2px pixel-style border
 			if x < 4 or x >= s - 4 or y < 4 or y >= s - 4:
 				if y == 2 or x == 2:
 					img.set_pixel(x, y, border_hi)
@@ -126,15 +121,18 @@ static func _make_pixel_frame_texture(
 					img.set_pixel(x, y, border)
 				continue
 
-			# Subtle dark inner shadow along top & left (2px) and bottom/right (1px)
 			if y < 6 or x < 6:
 				img.set_pixel(x, y, inner_shadow)
 			elif y == s - 5 or x == s - 5:
 				img.set_pixel(x, y, bg.darkened(0.18))
 
-	# Small crisp pixel corner studs inside the bronze border
 	if corner_studs:
-		for pt in [Vector2i(4, 4), Vector2i(s - 5, 4), Vector2i(4, s - 5), Vector2i(s - 5, s - 5)]:
+		for pt in [
+			Vector2i(4, 4), Vector2i(5, 4), Vector2i(4, 5),
+			Vector2i(s - 5, 4), Vector2i(s - 6, 4), Vector2i(s - 5, 5),
+			Vector2i(4, s - 5), Vector2i(5, s - 5), Vector2i(4, s - 6),
+			Vector2i(s - 5, s - 5), Vector2i(s - 6, s - 5), Vector2i(s - 5, s - 6),
+		]:
 			img.set_pixel(pt.x, pt.y, stud_col)
 
 	return ImageTexture.create_from_image(img)
@@ -147,17 +145,18 @@ static func pixel_box(
 	pad_y: int = 8,
 	bevel_light: bool = true,
 	corner_studs: bool = true,
-	inner_shadow: Color = INNER_SHADOW
+	inner_shadow: Color = INNER_SHADOW,
+	stud_override: Color = Color(0, 0, 0, 0)
 ) -> StyleBoxTexture:
-	var key := "%s|%s|%d|%d|%s|%s|%s" % [
+	var key := "%s|%s|%d|%d|%s|%s|%s|%s" % [
 		bg.to_html(true), border.to_html(true), pad_x, pad_y,
-		str(bevel_light), str(corner_studs), inner_shadow.to_html(true)
+		str(bevel_light), str(corner_studs), inner_shadow.to_html(true), stud_override.to_html(true)
 	]
 	if _box_cache.has(key):
 		return _box_cache[key] as StyleBoxTexture
 
 	var sb := StyleBoxTexture.new()
-	sb.texture = _make_pixel_frame_texture(bg, border, inner_shadow, bevel_light, corner_studs)
+	sb.texture = _make_pixel_frame_texture(bg, border, inner_shadow, bevel_light, corner_studs, stud_override)
 	sb.texture_margin_left = 8
 	sb.texture_margin_right = 8
 	sb.texture_margin_top = 8
@@ -212,16 +211,17 @@ static func apply_slot_frame(
 	btn: Button,
 	border_col: Color,
 	bg_col: Color = PANEL_BG,
-	highlight: bool = false
+	highlight: bool = false,
+	stud_override: Color = Color(0, 0, 0, 0)
 ) -> void:
 	btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var normal_bg := bg_col
 	var hover_bg := bg_col.lightened(0.09)
-	btn.add_theme_stylebox_override("normal", pixel_box(normal_bg, border_col, 8, 6, true, highlight, INNER_SHADOW))
-	btn.add_theme_stylebox_override("hover", pixel_box(hover_bg, border_col.lightened(0.24), 8, 6, true, true, INNER_SHADOW))
-	btn.add_theme_stylebox_override("pressed", pixel_box(PANEL_PRESSED, border_col.lightened(0.35), 8, 6, false, true, Color("#08090d")))
+	btn.add_theme_stylebox_override("normal", pixel_box(normal_bg, border_col, 8, 6, true, highlight, INNER_SHADOW, stud_override))
+	btn.add_theme_stylebox_override("hover", pixel_box(hover_bg, border_col.lightened(0.24), 8, 6, true, true, INNER_SHADOW, stud_override))
+	btn.add_theme_stylebox_override("pressed", pixel_box(PANEL_PRESSED, border_col.lightened(0.35), 8, 6, false, true, Color("#08090d"), stud_override))
 	btn.add_theme_stylebox_override("disabled", pixel_box(Color("#12141a"), Color("#3e3a34"), 8, 6, false, false, Color("#0a0c10")))
-	btn.add_theme_stylebox_override("focus", pixel_box(hover_bg, border_col.lightened(0.30), 8, 6, true, true, INNER_SHADOW))
+	btn.add_theme_stylebox_override("focus", pixel_box(hover_bg, border_col.lightened(0.30), 8, 6, true, true, INNER_SHADOW, stud_override))
 
 
 static func _make_bar_fill_texture(fill_col: Color) -> ImageTexture:

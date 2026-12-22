@@ -9,7 +9,7 @@ const OUTLINE := Color("#18141c")
 static var _cache: Dictionary = {} # "id:scale" -> ImageTexture
 
 
-static func get_icon(icon_id: String, pixel_scale: int = 2) -> ImageTexture:
+static func get_icon(icon_id: String, pixel_scale: int = PixelPipeline.UI_PIXEL_SCALE) -> ImageTexture:
 	var key := "%s:%d" % [icon_id, pixel_scale]
 	if _cache.has(key):
 		return _cache[key] as ImageTexture
@@ -22,31 +22,29 @@ static func get_icon(icon_id: String, pixel_scale: int = 2) -> ImageTexture:
 	return tex
 
 
+static func is_merged_spell(spell_id: String) -> bool:
+	return spell_id != "" and not (spell_id in ["fire", "water", "earth", "wind", "empty", "unknown"])
+
+
 static func get_frame_color(spell_id: String) -> Color:
+	# Section 10 explicit elemental & merged frame color identity:
+	# Fire: Terracotta / orange | Water: Cyan / deep blue
+	# Earth: Amber / ochre      | Wind: Teal / mint
+	# Merged (Lv2 & Lv3): Violet / gold
 	match spell_id:
-		"fire": return Color("#e05a33")
-		"water": return Color("#3896cc")
-		"earth": return Color("#6fa34f")
-		"wind": return Color("#6cc9b0")
-		"fireball": return Color("#f2642a")
-		"ice": return Color("#78d4f2")
-		"rock": return Color("#b59867")
-		"cyclone": return Color("#5ed9b2")
-		"steam": return Color("#bcc7d6")
-		"lava": return Color("#e84b23")
-		"flame_wave": return Color("#f29438")
-		"mud": return Color("#8f6c47")
-		"lightning": return Color("#f0da4d")
-		"sandstorm": return Color("#d9bc6c")
-		"cold_breeze": return Color("#8ce4fa")
-		"ice_spikes": return Color("#5ebef2")
-		"meteor": return Color("#e64c2e")
-		"volcano": return Color("#d64329")
-		"storm_cloud": return Color("#7896e0")
-		"fire_tornado": return Color("#f57c2c")
-		"sun": return Color("#f5cc45")
-		"swamp": return Color("#5c9952")
+		"fire": return Color("#e05834")
+		"water": return Color("#2f89c9")
+		"earth": return Color("#c48c38")
+		"wind": return Color("#2fa88e")
+	if is_merged_spell(spell_id):
+		return Color("#9658eb")
 	return Color("#b08d57")
+
+
+static func get_frame_stud_color(spell_id: String) -> Color:
+	if is_merged_spell(spell_id):
+		return Color("#ffd25e")
+	return get_frame_color(spell_id).lightened(0.36)
 
 
 static func _rasterize(rows: Array, palette: Dictionary, pixel_scale: int) -> ImageTexture:
@@ -759,6 +757,61 @@ static func _get_icon_spec(icon_id: String) -> Dictionary:
 					".....OO.....",
 					"............",
 					"............",
+				],
+			}
+		"heart":
+			return {
+				"pal": {
+					"d": Color("#872222"),
+					"r": Color("#d43d37"),
+					"h": Color("#ff8f85"),
+				},
+				"rows": [
+					".OOO..OOO.",
+					"OrhrOOrhrO",
+					"OrhrrrrrdO",
+					"OrrrrrrrdO",
+					".OrrrrrdO.",
+					"..OrrrdO..",
+					"...OrrdO..",
+					"....OO....",
+				],
+			}
+		"xp_crystal":
+			return {
+				"pal": {
+					"d": Color("#1d648c"),
+					"c": Color("#3dbbe0"),
+					"h": Color("#bffaff"),
+				},
+				"rows": [
+					"...OO...",
+					"..OhcO..",
+					".OhhhdO.",
+					".OhccdO.",
+					".OccddO.",
+					"..OddO..",
+					"...OO...",
+					"........",
+				],
+			}
+		"alchemy_orb":
+			return {
+				"pal": {
+					"d": Color("#8f6724"),
+					"g": Color("#e0b24c"),
+					"w": Color("#fff3b8"),
+					"v": Color("#b475ff"),
+				},
+				"rows": [
+					"..OOOO..",
+					".OgwwgO.",
+					"OgwvvggO",
+					"OgvvgggO",
+					"OggggddO",
+					".OgdddO.",
+					"..OOOO..",
+					"........",
 				],
 			}
 		_:

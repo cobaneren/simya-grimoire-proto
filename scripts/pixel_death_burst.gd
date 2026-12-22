@@ -1,12 +1,11 @@
 extends Node2D
 class_name PixelDeathBurst
 
-## 6-frame dissolving dark ink/smoke pixel burst on enemy death
-## rendered on the exact PIXEL_SCALE = 4 virtual pixel grid.
+## 6-frame dissolving dark ink & smoke pixel burst on enemy death rendered at
+## native 1:1 virtual pixel density inside the 480x270 WorldViewport.
 
-const PIXEL_SCALE: int = 4
 const GRID_SZ: int = 18
-const FRAME_DUR: float = 0.055 # 6 frames = 0.33s snappy burst
+const FRAME_DUR: float = 0.052
 
 static var _frames: Array[ImageTexture] = []
 
@@ -16,9 +15,8 @@ var _scale_mult: float = 1.0
 
 
 func setup(pos: Vector2, scale_mult: float = 1.0) -> void:
-	global_position = pos
-	_scale_mult = scale_mult
-	z_index = 10
+	global_position = PixelPipeline.snap_pos(pos)
+	_scale_mult = 2.0 if scale_mult >= 1.55 else 1.0 # strictly integer pixel scaling!
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_ensure_frames()
 	queue_redraw()
@@ -37,8 +35,8 @@ func _draw() -> void:
 	if _frames.is_empty() or _frame_idx >= _frames.size():
 		return
 	var tex: ImageTexture = _frames[_frame_idx]
-	var w: float = float(GRID_SZ * PIXEL_SCALE) * _scale_mult
-	draw_texture_rect(tex, Rect2(-w * 0.5, -w * 0.5, w, w), false)
+	var w: float = float(GRID_SZ) * _scale_mult
+	draw_texture_rect(tex, Rect2(-roundf(w * 0.5), -roundf(w * 0.5), w, w), false)
 
 
 static func _ensure_frames() -> void:
@@ -46,16 +44,14 @@ static func _ensure_frames() -> void:
 		return
 	_frames.clear()
 
-	var c_ink := Color("#18141c")
-	var c_smoke := Color("#2c3038")
-	var c_moss := Color("#3b4a36")
-	var c_flash := Color("#e8e2d0")
-	var c_fade := Color(0.16, 0.18, 0.21, 0.65)
-	var c_wisp := Color(0.14, 0.16, 0.19, 0.38)
+	var c_ink := PixelPipeline.INK_DARK
+	var c_smoke := Color("#2e3540")
+	var c_moss := Color("#3d4d38")
+	var c_flash := Color("#ebe3d0")
+	var c_fade := Color(0.16, 0.19, 0.24, 0.65)
+	var c_wisp := Color(0.14, 0.16, 0.20, 0.38)
 
-	# 6 handcrafted dissolving dark ink/smoke pixel-art frames
 	var patterns: Array[Array] = [
-		# Frame 0: impact pop core
 		[
 			"..................",
 			"..................",
@@ -76,7 +72,6 @@ static func _ensure_frames() -> void:
 			"..................",
 			"..................",
 		],
-		# Frame 1: expanding jagged ink splatter + moss smoke
 		[
 			"..................",
 			"..................",
@@ -97,7 +92,6 @@ static func _ensure_frames() -> void:
 			"..................",
 			"..................",
 		],
-		# Frame 2: hollowing smoke ring + flying ink droplets
 		[
 			"..................",
 			"......I...........",
@@ -118,7 +112,6 @@ static func _ensure_frames() -> void:
 			"..................",
 			"..................",
 		],
-		# Frame 3: breaking apart into dark puffs
 		[
 			"......I...........",
 			"....SS.....I......",
@@ -139,15 +132,14 @@ static func _ensure_frames() -> void:
 			"..................",
 			"..................",
 		],
-		# Frame 4: drifting dissolving wisps
 		[
 			".....D............",
 			"...DS.......D.....",
 			".DS........DS.....",
 			".D..........D.....",
-			".................. ",
+			"..................",
 			".............D....",
-			".................. ",
+			"..................",
 			".D..........D.....",
 			"..D........DS.....",
 			"....D....DD.......",
@@ -160,7 +152,6 @@ static func _ensure_frames() -> void:
 			"..................",
 			"..................",
 		],
-		# Frame 5: final faint ink dust specks
 		[
 			"....W.............",
 			"..W.........W.....",
@@ -189,8 +180,7 @@ static func _ensure_frames() -> void:
 		for y in range(GRID_SZ):
 			var row: String = str(pat[y])
 			for x in range(mini(GRID_SZ, row.length())):
-				var ch: String = row[x]
-				match ch:
+				match row[x]:
 					"I": img.set_pixel(x, y, c_ink)
 					"S": img.set_pixel(x, y, c_smoke)
 					"M": img.set_pixel(x, y, c_moss)

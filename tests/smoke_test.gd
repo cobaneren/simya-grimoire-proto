@@ -1,15 +1,16 @@
 extends SceneTree
 
-## Headless smoke test executed locally and in CI before exporting the APK.
-## Verifies:
-## 1. All 22 spells (4 base + 10 Lv 2 + 8 Lv 3) and 18 recipes load cleanly.
-## 2. Order-independent recipe lookup works for Lv 2 and Lv 3.
-## 3. Run starts paused with StartPickerPanel visible and no spell auto-equipped.
-## 4. Picking an element equips it, hides StartPickerPanel, and unpauses the game.
-## 5. Weak and tank enemies spawn inside the arena.
-## 6. Player moves when directional input is applied via joystick.
-## 7. Debug +1 Level opens LevelUpUI and pauses; Lv 2 (1 pt) and Lv 3 (2 pt) merges work.
-## 8. All Level 2 and Level 3 spells cast/tick with zero errors.
+## Comprehensive headless QA & smoke test executed locally and in CI before APK export.
+## Verifies all gameplay rules AND the complete 480x270 pixel-art rendering pipeline:
+## 1. All 22 spells + 18 order-independent recipes load cleanly.
+## 2. Virtual 480x270 WorldViewport (3x integer stretch), YSortedWorld, normal-mapped
+##    WorldProps, GroundFX, ParticlePool, and ForegroundEnv layers are active.
+## 3. Wizard has all 5 required keyframe banks: Idle(4), Walk(6), Cast(6), Hurt(4), Death(5).
+## 4. Run starts paused with StartPickerPanel and no auto-equipped spell; picking unpauses.
+## 5. All 4 enemy families spawn: WEAK, FAST, TANK, and ELITE.
+## 6. Player moves via TouchJoystick and enters "walk" keyframe state.
+## 7. Level-up, duplicate base buy, Lv2 merge (1 pt), Lv3 merge (2 pt), and UI merge feedback work.
+## 8. All 22 spells cast and tick across physics frames with zero errors.
 
 var _errors: Array[String] = []
 
@@ -75,7 +76,41 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
-	# 4. Run starts paused with StartPickerPanel visible and no auto-equipped spell
+	# 4. Verify 480x270 virtual rendering architecture & 10-layer scene pipeline
+	var svc := main_node.get_node_or_null("WorldCanvas/WorldViewportContainer") as SubViewportContainer
+	var vp := main_node.get_node_or_null("WorldCanvas/WorldViewportContainer/WorldViewport") as SubViewport
+	var y_world := main_node.get_node_or_null("WorldCanvas/WorldViewportContainer/WorldViewport/YSortedWorld") as Node2D
+	var fg_env := main_node.get_node_or_null("WorldCanvas/WorldViewportContainer/WorldViewport/ForegroundEnv") as Node2D
+	var pool := main_node.get_node_or_null("WorldCanvas/WorldViewportContainer/WorldViewport/CombatEffects/ParticlePool")
+
+	if svc == null or not svc.stretch or svc.stretch_shrink != 3:
+		_fail("WorldViewportContainer must use integer 3x stretch_shrink")
+	if vp == null or not vp.snap_2d_transforms_to_pixel or not vp.snap_2d_vertices_to_pixel:
+		_fail("WorldViewport missing or pixel snapping disabled")
+	if y_world == null or not y_world.y_sort_enabled:
+		_fail("YSortedWorld missing or y_sort_enabled is false")
+	if fg_env == null or fg_env.get_child_count() < 4:
+		_fail("ForegroundEnv canopy overhang layer missing")
+	if pool == null:
+		_fail("Object-pooled PixelParticleSystem missing")
+
+	var prop_count := 0
+	if y_world != null:
+		for child in y_world.get_children():
+			if child is WorldProp:
+				prop_count += 1
+	print("SMOKE_TEST_INFO: Handcrafted Y-sorted world props: %d" % prop_count)
+	if prop_count < 30:
+		_fail("Expected >= 30 handcrafted Y-sorted props & walls, got %d" % prop_count)
+
+	# 5. Verify Wizard 5-state keyframe banks: Idle(4), Walk(6), Cast(6), Hurt(4), Death(5)
+	var expected_frames := {"idle": 4, "walk": 6, "cast": 6, "hurt": 4, "death": 5}
+	for st: String in expected_frames.keys():
+		var got_f: int = Player.get_state_frame_count(st)
+		if got_f != int(expected_frames[st]):
+			_fail("Player '%s' animation expected %d frames, got %d" % [st, int(expected_frames[st]), got_f])
+
+	# 6. Run starts paused with StartPickerPanel visible and no auto-equipped spell
 	var picker := main_node.get_node_or_null("HUD/StartPickerPanel") as PanelContainer
 	if picker == null or not picker.visible:
 		_fail("StartPickerPanel should be visible at run start")
@@ -84,7 +119,7 @@ func _run() -> void:
 	if game_state.get_active_count() != 0:
 		_fail("No spell should be auto-equipped before picking")
 
-	# 5. Pick starting element (water)
+	# 7. Pick starting element (water)
 	var pick_water := main_node.get_node_or_null("HUD/StartPickerPanel/Margin/VBox/ElementsRow/PickWaterBtn") as Button
 	if pick_water == null:
 		_fail("PickWaterBtn node not found")
@@ -101,29 +136,27 @@ func _run() -> void:
 	if not game_state.has_active_spell("water"):
 		_fail("Water spell should be equipped after clicking PickWaterBtn")
 
-	# 6. Enemies spawned
-	var enemies_root := main_node.get_node_or_null("Enemies") as Node2D
-	if enemies_root == null:
-		_fail("Enemies container node not found")
+	# 8. Verify all 4 Enemy Families spawned (WEAK, FAST, TANK, ELITE)
+	if y_world == null:
+		_fail("YSortedWorld container node not found")
 	else:
 		var weak_count := 0
 		var fast_count := 0
 		var tank_count := 0
-		for child in enemies_root.get_children():
+		var elite_count := 0
+		for child in y_world.get_children():
 			if child is Enemy:
 				match (child as Enemy).kind:
-					Enemy.EnemyKind.TANK:
-						tank_count += 1
-					Enemy.EnemyKind.FAST:
-						fast_count += 1
-					_:
-						weak_count += 1
-		print("SMOKE_TEST_INFO: Spawned enemies: %d weak, %d fast, %d tank" % [weak_count, fast_count, tank_count])
-		if weak_count < 1 or fast_count < 1 or tank_count < 1:
-			_fail("Expected weak, fast, and tank enemies, got %d weak, %d fast, %d tank" % [weak_count, fast_count, tank_count])
+					Enemy.EnemyKind.TANK: tank_count += 1
+					Enemy.EnemyKind.ELITE: elite_count += 1
+					Enemy.EnemyKind.FAST: fast_count += 1
+					_: weak_count += 1
+		print("SMOKE_TEST_INFO: Spawned enemies: %d weak, %d fast, %d tank, %d elite" % [weak_count, fast_count, tank_count, elite_count])
+		if weak_count < 1 or fast_count < 1 or tank_count < 1 or elite_count < 1:
+			_fail("Expected all 4 enemy families (weak, fast, tank, elite), got %d/%d/%d/%d" % [weak_count, fast_count, tank_count, elite_count])
 
-	# 7. Player movement via joystick
-	var player := main_node.get_node_or_null("Player") as Player
+	# 9. Player movement via joystick in 480x270 virtual space + walk keyframe transition
+	var player := main_node.get_node_or_null("WorldCanvas/WorldViewportContainer/WorldViewport/YSortedWorld/Player") as Player
 	var joystick := main_node.get_node_or_null("HUD/VirtualJoystick") as TouchJoystick
 	if player == null or joystick == null:
 		_fail("Player or TouchJoystick node missing")
@@ -132,13 +165,13 @@ func _run() -> void:
 		joystick.direction = Vector2(1.0, 0.0)
 		for _i in range(15):
 			await physics_frame
-		joystick.direction = Vector2.ZERO
 		var moved_dist := player.global_position.distance_to(start_pos)
-		print("SMOKE_TEST_INFO: Player moved %.2f px" % moved_dist)
+		print("SMOKE_TEST_INFO: Player moved %.2f virtual px (anim=%s)" % [moved_dist, player.get_anim_state()])
 		if moved_dist < 5.0:
-			_fail("Player did not move with joystick input (moved %.2f px)" % moved_dist)
+			_fail("Player did not move with joystick input (moved %.2f vpx)" % moved_dist)
+		joystick.direction = Vector2.ZERO
 
-	# 8. Level-up + Buy duplicate + Lv2 merge (1 pt) + Lv3 merge (2 pts)
+	# 10. Level-up + Buy duplicate + Lv2 merge (1 pt) + Lv3 merge (2 pts) via LevelUpUI
 	var debug_lvl_btn := main_node.get_node_or_null("HUD/TopRight/DebugLevelButton") as Button
 	var level_up_ui := main_node.get_node_or_null("HUD/LevelUpUI") as PanelContainer
 	if debug_lvl_btn == null or level_up_ui == null:
@@ -159,7 +192,6 @@ func _run() -> void:
 		if not bool(merge2.get("ok", false)) or str(merge2.get("result_id", "")) != "ice":
 			_fail("Merge Water+Water -> Ice failed: %s" % str(merge2))
 
-		# Now buy Wind (1 pt), then grant 2 pts and merge Ice+Wind -> Cold Breeze (cost 2 pts)
 		game_state.grant_level_up()
 		if game_state.buy_base_element("wind") != "ok":
 			_fail("Buying Wind failed")
@@ -177,12 +209,13 @@ func _run() -> void:
 		level_up_ui.visible = false
 		paused = false
 
-	# 9. Exercise all Level 2 and Level 3 spells with zero errors
+	# 11. Exercise all 22 spells (base + Lv2 + Lv3) & live HUD cooldown updates with zero errors
 	var caster = main_node.get_node_or_null("SpellCaster")
 	if caster == null:
 		_fail("SpellCaster missing")
 	else:
 		var batches: Array = [
+			["fire", "water", "earth", "wind"],
 			["fireball", "ice", "rock", "cyclone"],
 			["steam", "lava", "flame_wave", "mud"],
 			["lightning", "sandstorm", "", ""],
@@ -192,6 +225,7 @@ func _run() -> void:
 		for batch in batches:
 			for i in range(4):
 				game_state.set_slot_spell("active", i, str(batch[i]))
+			game_state.slots_changed.emit()
 			caster.reset_cooldowns()
 			for _f in range(6):
 				await physics_frame

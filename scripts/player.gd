@@ -1,117 +1,170 @@
 extends CharacterBody2D
 class_name Player
 
-## Simple, colorful Eastward-inspired retro pixel-art wizard rendered via offscreen
-## pixel-art matrices at the exact same virtual pixel density as Step 1 (PIXEL_SCALE = 4).
-## Grounded 1:2 head-to-body retro-RPG proportions (~24x32 virtual pixels),
-## crisp dark charcoal outlines (#18141c), minimal 2-pixel vertical eyes under the hat brim,
-## and pixel-snapped keyframe animations (Idle 4f, Walk 4f, Cast 5f).
-## Walking only (no dash). Uses WASD/Arrows on PC and virtual joystick on mobile.
+## Handcrafted Eastward-inspired retro-RPG Wizard rendered at native 1:1
+## virtual pixel resolution (32x36 frame inside 480x270 WorldViewport).
+## Design adherence:
+## - Compact, grounded 1:2 head-to-body human RPG proportions (no oversized chibi head).
+## - Plain blue pointed cloth wizard hat (NO stars, moons, bands, buckles, or runes).
+## - Layered cloak & tunic in terracotta red, deep teal, muted ochre, and dark brown.
+## - Dark slate trousers, small brown leather boots, two readable dark pixel eyes.
+## - Straight plain wooden staff (NO glowing gem, ferrule, or ornamentation).
+## - Sprite-aligned keyframe animations with normal-mapped CanvasTextures:
+##   Idle (4f), Walking (6f), Casting (6f), Hurt (4f), Death (5f).
 
 signal hp_changed(current_hp: float, max_hp: float)
 signal died
 
-const PIXEL_SCALE: int = 4
-const GRID_W: int = 28
-const GRID_H: int = 32
+const GRID_W: int = 32
+const GRID_H: int = 36
+const PIVOT_X: int = 15
+const PIVOT_Y: int = 33
 
-# Palette (crisp dark charcoal outline, vibrant focal colors)
 const PALETTE: Dictionary = {
-	".": Color(0.0, 0.0, 0.0, 0.0),
-	"O": Color("#18141c"), # crisp dark charcoal outline (never #000000)
-	"B": Color("#2e6bd9"), # cobalt/slate blue hat main
-	"b": Color("#1f4da6"), # cobalt hat shadow
-	"H": Color("#5c96f2"), # cobalt hat highlight
-	"G": Color("#c9a24b"), # muted gold hat band
-	"g": Color("#8f6f2d"), # gold band shadow
-	"Y": Color("#e9c46a"), # mustard ochre coat / buckle highlight
-	"y": Color("#bfa04b"), # mustard ochre shadow
-	"R": Color("#d94e41"), # terracotta red tunic/coat
-	"r": Color("#a3352b"), # terracotta shadow
-	"T": Color("#2a9d8f"), # vibrant teal patchwork/scarf
-	"t": Color("#1d7066"), # teal shadow
-	"S": Color("#e0be99"), # warm skin cheek under brim
-	"s": Color("#b38e6d"), # skin shadow directly under brim
-	"D": Color("#2b2d3b"), # dark trousers
-	"d": Color("#1e202b"), # trousers shadow
-	"K": Color("#6e4730"), # brown boots
-	"k": Color("#4a2e1e"), # boot shadow
-	"W": Color("#7d5233"), # straight wooden staff
-	"w": Color("#a8744c"), # wood highlight
-	"E": Color("#ff9f1c"), # glowing ember crystal mid
-	"e": Color("#ffd166"), # glowing ember crystal bright
-	"C": Color("#fff7cc"), # glowing ember core
-	"M": Color("#5ef2ff"), # arcane cast flare cyan
+	".": Color(0, 0, 0, 0),
+	"O": Color("#17131d"), # crisp dark warm-charcoal outline
+	# Plain blue cloth pointed wizard hat (4-shade fabric ramp, zero ornaments)
+	"h": Color("#182f63"), # deep brim underside
+	"b": Color("#214794"), # cobalt shadow fold
+	"B": Color("#3268c9"), # cobalt main cloth
+	"H": Color("#5d93eb"), # soft top-left cloth highlight
+	# Face
+	"s": Color("#b08868"), # brim shadow on brow
+	"S": Color("#dfb995"), # warm skin
+	# Layered cloak & tunic: terracotta red, teal, muted ochre, dark brown
+	"r": Color("#8f2f24"), # terracotta shadow
+	"R": Color("#c94a38"), # terracotta red tunic
+	"E": Color("#e06b53"), # terracotta highlight
+	"t": Color("#1b5e59"), # deep teal shadow
+	"T": Color("#2b8f84"), # teal shoulder mantle / cloak
+	"L": Color("#4ab0a2"), # teal cloth highlight
+	"y": Color("#997235"), # muted ochre shadow
+	"Y": Color("#cfa355"), # muted ochre hem / trim
+	"m": Color("#362217"), # dark brown leather shadow
+	"M": Color("#523626"), # dark brown belt / strap
+	# Dark trousers & small brown boots
+	"d": Color("#1b1e29"), # dark trousers shadow
+	"D": Color("#282c3b"), # dark trousers
+	"k": Color("#3d2518"), # boot shadow
+	"K": Color("#613d28"), # small brown boots
+	"c": Color("#7d5238"), # boot toe highlight
+	# Plain straight wooden staff (ash/oak grain, zero gems or ferrules)
+	"w": Color("#422818"), # wood dark edge
+	"W": Color("#69432a"), # wood mid shaft
+	"v": Color("#916341"), # wood highlight grain
 }
 
-@export var move_speed: float = 240.0
+@export var move_speed: float = 90.0 # 240 * 0.375 -> identical screen traversal speed in 480x270
 @export var max_hp: float = 100.0
-@export var radius: float = 20.0
+@export var radius: float = 7.5
 @export var invuln_duration: float = 0.55
 
 var current_hp: float = 100.0
 var facing: Vector2 = Vector2.RIGHT
-var arena_half_size: Vector2 = Vector2(900.0, 550.0)
+var arena_half_size: Vector2 = Vector2(352.0, 224.0)
 var joystick: TouchJoystick = null
 
 var _invuln_timer: float = 0.0
 var _flash_timer: float = 0.0
 var _is_moving: bool = false
 var _move_vec: Vector2 = Vector2.ZERO
-var _facing_sign: float = 1.0 # +1 right, -1 left
+var _facing_sign: float = 1.0
 
-# Keyframe animation state
-var _idle_frames: Array[ImageTexture] = []
-var _walk_frames: Array[ImageTexture] = []
-var _cast_frames: Array[ImageTexture] = []
+# Keyframe banks: state_name -> Array[CanvasTexture]
+static var _anims: Dictionary = {}
 
-var _anim_state: String = "idle" # "idle", "walk", "cast"
+var _anim_state: String = "idle" # "idle"(4), "walk"(6), "cast"(6), "hurt"(4), "death"(5)
 var _anim_timer: float = 0.0
 var _anim_index: int = 0
 var _cast_timer: float = 0.0
-const CAST_TOTAL_DURATION: float = 0.30 # 5 snappy frames @ 0.06s each
+var _hurt_timer: float = 0.0
+var _dying: bool = false
+var _death_elapsed: float = 0.0
 
-var _orb_light: PointLight2D = null
+const CAST_DURATION: float = 0.33 # 6 frames @ 0.055s
+const HURT_DURATION: float = 0.24 # 4 frames @ 0.060s
+const DEATH_DURATION: float = 0.45 # 5 frames @ 0.090s
+
+var _shadow_sprite: Sprite2D = null
+var _body_sprite: Sprite2D = null
+var _subtle_aura_light: PointLight2D = null
 
 
 func _ready() -> void:
 	current_hp = max_hp
 	add_to_group("player")
-	z_index = 2
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_ensure_keyframes_built()
 
-	_build_all_keyframes()
+	_shadow_sprite = Sprite2D.new()
+	_shadow_sprite.texture = PixelPipeline.get_shadow_tex(8, 3)
+	_shadow_sprite.position = Vector2(0.0, 1.0)
+	_shadow_sprite.z_index = -1
+	add_child(_shadow_sprite)
 
-	# Warm glowing ember PointLight2D anchored to the staff tip
-	_orb_light = PointLight2D.new()
-	_orb_light.texture = VfxTex.glow_tex()
-	_orb_light.texture_scale = 2.1
-	_orb_light.color = Color("#ffcf75")
-	_orb_light.energy = 0.58
-	_orb_light.position = Vector2(28.0, -34.0)
-	add_child(_orb_light)
+	_body_sprite = Sprite2D.new()
+	_body_sprite.centered = false
+	_body_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_body_sprite)
 
+	# Very restrained cool-warm presence light so hero silhouette stays legible in deep corners
+	_subtle_aura_light = PointLight2D.new()
+	_subtle_aura_light.texture = PixelPipeline.get_light_tex(72)
+	_subtle_aura_light.position = Vector2(0.0, -10.0)
+	_subtle_aura_light.color = Color("#dce8ff")
+	_subtle_aura_light.energy = 0.20
+	_subtle_aura_light.height = 16.0
+	_subtle_aura_light.blend_mode = Light2D.BLEND_MODE_ADD
+	add_child(_subtle_aura_light)
+
+	_sync_sprite()
 	hp_changed.emit(current_hp, max_hp)
-	queue_redraw()
+
+
+func get_anim_state() -> String:
+	return _anim_state
+
+
+static func get_state_frame_count(state_name: String) -> int:
+	_ensure_keyframes_built()
+	if _anims.has(state_name):
+		return (_anims[state_name] as Array).size()
+	return 0
 
 
 func trigger_cast_recoil(dir: Vector2) -> void:
+	if _dying:
+		return
 	if dir.length_squared() > 0.001:
 		if dir.x < -0.1:
 			_facing_sign = -1.0
 		elif dir.x > 0.1:
 			_facing_sign = 1.0
-	_cast_timer = CAST_TOTAL_DURATION
-	_anim_state = "cast"
-	_anim_index = 0
-	queue_redraw()
+	if _hurt_timer <= 0.0:
+		_cast_timer = CAST_DURATION
+		_anim_state = "cast"
+		_anim_index = 0
+		_sync_sprite()
 
 
 func _physics_process(delta: float) -> void:
+	if _dying:
+		_death_elapsed += delta
+		var f: int = clampi(int((_death_elapsed / DEATH_DURATION) * 5.0), 0, 4)
+		_anim_state = "death"
+		_anim_index = f
+		_sync_sprite()
+		if _death_elapsed >= DEATH_DURATION:
+			_dying = false
+			died.emit()
+		return
+
 	if _invuln_timer > 0.0:
 		_invuln_timer = maxf(0.0, _invuln_timer - delta)
 	if _flash_timer > 0.0:
 		_flash_timer = maxf(0.0, _flash_timer - delta)
+	if _hurt_timer > 0.0:
+		_hurt_timer = maxf(0.0, _hurt_timer - delta)
 
 	_move_vec = _read_input_vector()
 	_is_moving = _move_vec.length_squared() > 0.001
@@ -131,62 +184,70 @@ func _physics_process(delta: float) -> void:
 	global_position.x = clampf(global_position.x, -limit_x, limit_x)
 	global_position.y = clampf(global_position.y, -limit_y, limit_y)
 
+	# Keep Camera2D snapped to exact integer virtual pixels so tiles never shimmer
+	var cam := get_node_or_null("Camera2D") as Camera2D
+	if cam != null:
+		cam.position = PixelPipeline.snap_pos(global_position) - global_position
+
 	_update_keyframe_anim(delta)
-	queue_redraw()
+	_sync_sprite()
 
 
 func _update_keyframe_anim(delta: float) -> void:
-	if _cast_timer > 0.0:
+	if _hurt_timer > 0.0:
+		_anim_state = "hurt"
+		var p: float = 1.0 - (_hurt_timer / HURT_DURATION)
+		_anim_index = clampi(int(p * 4.0), 0, 3)
+	elif _cast_timer > 0.0:
 		_cast_timer = maxf(0.0, _cast_timer - delta)
 		_anim_state = "cast"
-		var progress: float = 1.0 - (_cast_timer / CAST_TOTAL_DURATION)
-		_anim_index = clampi(int(progress * float(_cast_frames.size())), 0, _cast_frames.size() - 1)
+		var p: float = 1.0 - (_cast_timer / CAST_DURATION)
+		_anim_index = clampi(int(p * 6.0), 0, 5)
 	elif _is_moving:
 		if _anim_state != "walk":
 			_anim_state = "walk"
 			_anim_timer = 0.0
 			_anim_index = 0
 		_anim_timer += delta
-		var frame_dur: float = 0.11 # snappy 4-frame retro RPG stride (~9 FPS)
-		if _anim_timer >= frame_dur:
-			_anim_timer -= frame_dur
-			_anim_index = (_anim_index + 1) % _walk_frames.size()
+		var dur: float = 0.085 # smooth 6-frame RPG walk cycle (~11.8 FPS)
+		if _anim_timer >= dur:
+			_anim_timer -= dur
+			_anim_index = (_anim_index + 1) % 6
 	else:
 		if _anim_state != "idle":
 			_anim_state = "idle"
 			_anim_timer = 0.0
 			_anim_index = 0
 		_anim_timer += delta
-		var frame_dur: float = 0.28 # calm 4-frame idle breath & crystal pulse
-		if _anim_timer >= frame_dur:
-			_anim_timer -= frame_dur
-			_anim_index = (_anim_index + 1) % _idle_frames.size()
+		var dur: float = 0.26 # calm 4-frame idle breath
+		if _anim_timer >= dur:
+			_anim_timer -= dur
+			_anim_index = (_anim_index + 1) % 4
 
-	# Update staff tip PointLight2D to follow current keyframe
-	if _orb_light != null:
-		var tip_px := Vector2(8.0, -9.0) # virtual pixels from foot pivot
-		var energy: float = 0.56
-		if _anim_state == "cast":
-			match _anim_index:
-				0:
-					tip_px = Vector2(4.0, -10.0)
-					energy = 0.72
-				1:
-					tip_px = Vector2(5.0, -11.0)
-					energy = 0.95
-				2:
-					tip_px = Vector2(13.0, -10.0)
-					energy = 1.35
-				3:
-					tip_px = Vector2(11.0, -9.0)
-					energy = 0.95
-				_:
-					tip_px = Vector2(9.0, -9.0)
-					energy = 0.68
-		elif _anim_state == "idle":
-			energy = 0.68 if (_anim_index == 1 or _anim_index == 2) else 0.52
-		_orb_light.position = Vector2(tip_px.x * _facing_sign * float(PIXEL_SCALE), tip_px.y * float(PIXEL_SCALE))
-		_orb_light.energy = energy
+
+func _sync_sprite() -> void:
+	if _body_sprite == null:
+		return
+	var bank: Array = _anims.get(_anim_state, _anims.get("idle", []))
+	if bank.is_empty():
+		return
+	var tex: CanvasTexture = bank[clampi(_anim_index, 0, bank.size() - 1)]
+	_body_sprite.texture = tex
+	var flip: bool = (_facing_sign < 0.0)
+	_body_sprite.flip_h = flip
+	var ox: int = (GRID_W - PIVOT_X) if flip else PIVOT_X
+	# Snap visual sprite position strictly to the virtual pixel grid even while physics moves smoothly
+	var snap_delta: Vector2 = PixelPipeline.snap_pos(global_position) - global_position
+	_body_sprite.position = Vector2(float(-ox), float(-PIVOT_Y)) + snap_delta
+	if _shadow_sprite != null:
+		var lift: bool = (_anim_state == "walk" and (_anim_index == 2 or _anim_index == 5))
+		_shadow_sprite.texture = PixelPipeline.get_shadow_tex(7 if lift else 8, 3)
+		_shadow_sprite.position = Vector2(0.0, 1.0) + snap_delta
+
+	if _flash_timer > 0.0:
+		_body_sprite.modulate = Color(2.2, 1.85, 1.75, 1.0)
+	else:
+		_body_sprite.modulate = Color.WHITE
 
 
 func _read_input_vector() -> Vector2:
@@ -201,14 +262,21 @@ func _read_input_vector() -> Vector2:
 
 
 func take_damage(amount: float) -> void:
-	if _invuln_timer > 0.0 or current_hp <= 0.0:
+	if _dying or _invuln_timer > 0.0 or current_hp <= 0.0:
 		return
 	current_hp = maxf(0.0, current_hp - amount)
 	_invuln_timer = invuln_duration
-	_flash_timer = 0.14
+	_flash_timer = 0.11
+	_hurt_timer = HURT_DURATION
+	_anim_state = "hurt"
+	_anim_index = 0
 	hp_changed.emit(current_hp, max_hp)
 	if current_hp <= 0.0:
-		died.emit()
+		_dying = true
+		_death_elapsed = 0.0
+		_anim_state = "death"
+		_anim_index = 0
+	_sync_sprite()
 
 
 func reset_for_run() -> void:
@@ -217,311 +285,339 @@ func reset_for_run() -> void:
 	current_hp = max_hp
 	_invuln_timer = 0.0
 	_flash_timer = 0.0
+	_hurt_timer = 0.0
+	_cast_timer = 0.0
+	_dying = false
+	_death_elapsed = 0.0
 	_anim_state = "idle"
 	_anim_timer = 0.0
 	_anim_index = 0
-	_cast_timer = 0.0
 	_facing_sign = 1.0
 	facing = Vector2.RIGHT
+	_sync_sprite()
 	hp_changed.emit(current_hp, max_hp)
-	queue_redraw()
 
 
-func _draw() -> void:
-	var tex: ImageTexture = _get_current_frame()
-	if tex == null:
+# ==============================================================================
+# HANDCRAFTED KEYFRAME BUILDER (Idle 4f, Walk 6f, Cast 6f, Hurt 4f, Death 5f)
+# ==============================================================================
+
+static func _ensure_keyframes_built() -> void:
+	if _anims.size() == 5:
 		return
+	_anims.clear()
 
-	# Grounded soft dark elliptical blob shadow directly beneath the boots
-	var is_passing_bounce: bool = (_anim_state == "walk" and (_anim_index == 1 or _anim_index == 3))
-	var shadow_rx: float = 19.0 if is_passing_bounce else 22.0
-	var shadow_ry: float = 7.2 if is_passing_bounce else 8.4
-	_draw_grounded_shadow(Vector2(0.0, 17.0), shadow_rx, shadow_ry)
-
-	# Pixel-snapped draw at exact PIXEL_SCALE = 4, mirrored horizontally for left/right
-	var world_w: float = float(GRID_W * PIXEL_SCALE)
-	var world_h: float = float(GRID_H * PIXEL_SCALE)
-
-	# Anchor boots (virtual y = 30) to local y = +18, character center at virtual x = 12
-	var anchor_x: float = 12.0 * float(PIXEL_SCALE)
-	var anchor_y: float = 30.0 * float(PIXEL_SCALE)
-	var pivot := Vector2(0.0, 18.0)
-
-	var mod_col: Color = Color(2.1, 1.95, 1.85, 1.0) if _flash_timer > 0.0 else Color.WHITE
-
-	var xform := Transform2D(0.0, pivot)
-	xform = xform * Transform2D(0.0, Vector2(_facing_sign, 1.0), 0.0, Vector2.ZERO)
-	draw_set_transform_matrix(xform)
-	draw_texture_rect(tex, Rect2(-anchor_x, -anchor_y, world_w, world_h), false, mod_col)
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-
-
-func _draw_grounded_shadow(center: Vector2, rx: float, ry: float) -> void:
-	var layers: Array[Array] = [
-		[1.16, 0.14],
-		[0.95, 0.25],
-		[0.70, 0.34],
+	# 1. Idle (4 frames): grounded breathing & soft cloak/hat-tip settle
+	_anims["idle"] = [
+		_render_pose(0, 0, 0, 0, 0, 0, 0, false),
+		_render_pose(0, 0, 0, 0, -1, 0, 1, false),
+		_render_pose(1, 0, 0, 0, 0, 0, 1, false),
+		_render_pose(0, 0, 0, 0, 0, 0, 0, false),
 	]
-	for layer in layers:
-		var m: float = float(layer[0])
-		var a: float = float(layer[1])
-		var pts := PackedVector2Array()
-		for i in range(20):
-			var ang: float = (TAU / 20.0) * i
-			pts.append(center + Vector2(cos(ang) * rx * m, sin(ang) * ry * m))
-		draw_colored_polygon(pts, Color(0.04, 0.05, 0.08, a))
+
+	# 2. Walking (6 frames): full 6-phase retro RPG stride cycle
+	# pose 1=contact A, 2=recoil A, 3=passing lift A, 4=contact B, 5=recoil B, 6=passing lift B
+	_anims["walk"] = [
+		_render_pose(0, 1, 1, 0, 0, 1, 1, false),
+		_render_pose(1, 1, 2, 0, 1, 1, 0, false),
+		_render_pose(-1, 0, 3, 0, -1, 0, 1, false),
+		_render_pose(0, 1, 4, 0, 0, -1, -1, false),
+		_render_pose(1, 1, 5, 0, 1, -1, 0, false),
+		_render_pose(-1, 0, 6, 0, -1, 0, -1, false),
+	]
+
+	# 3. Casting (6 frames): draw back -> coil -> thrust -> hold -> recoil -> settle
+	_anims["cast"] = [
+		_render_pose(0, -1, 0, -2, -1, -1, -1, false),
+		_render_pose(1, -1, 0, -3, -2, -1, -1, false),
+		_render_pose(0, 1, 1, 4, -1, 1, 1, false),
+		_render_pose(0, 1, 1, 3, -1, 1, 1, false),
+		_render_pose(0, 0, 0, 2, 0, 0, 0, false),
+		_render_pose(0, 0, 0, 1, 0, 0, 0, false),
+	]
+
+	# 4. Hurt (4 frames): flinch back -> crouch recoil -> brace -> recover
+	_anims["hurt"] = [
+		_render_pose(0, -2, 7, -2, -2, -1, -1, true),
+		_render_pose(1, -2, 7, -1, -1, -1, -1, true),
+		_render_pose(1, -1, 0, -1, 0, 0, 0, false),
+		_render_pose(0, 0, 0, 0, 0, 0, 0, false),
+	]
+
+	# 5. Death (5 frames): stagger -> drop to knees -> staff falls -> collapse -> prone
+	_anims["death"] = [
+		_render_death_frame(0),
+		_render_death_frame(1),
+		_render_death_frame(2),
+		_render_death_frame(3),
+		_render_death_frame(4),
+	]
 
 
-func _get_current_frame() -> ImageTexture:
-	match _anim_state:
-		"cast":
-			if _cast_frames.size() > 0:
-				return _cast_frames[clampi(_anim_index, 0, _cast_frames.size() - 1)]
-		"walk":
-			if _walk_frames.size() > 0:
-				return _walk_frames[clampi(_anim_index, 0, _walk_frames.size() - 1)]
-		_:
-			if _idle_frames.size() > 0:
-				return _idle_frames[clampi(_anim_index, 0, _idle_frames.size() - 1)]
-	return null
-
-
-func _build_all_keyframes() -> void:
-	_idle_frames.clear()
-	_walk_frames.clear()
-	_cast_frames.clear()
-
-	# 4 Idle frames: subtle breathing bob (dy=0,0,1,0) & crystal ember pulse (0,1,2,1)
-	_idle_frames.append(_render_wizard_frame(0, 0, 0, 0, 0, 0, 0))
-	_idle_frames.append(_render_wizard_frame(0, 0, 0, 0, 0, 1, 0))
-	_idle_frames.append(_render_wizard_frame(1, 0, 0, 0, 0, 2, 0))
-	_idle_frames.append(_render_wizard_frame(0, 0, 0, 0, 0, 1, 0))
-
-	# 4 Walk frames:
-	# 0 = stride A (front foot fwd, back foot back, slight lean)
-	# 1 = passing bounce (+1px upward)
-	# 2 = stride B (feet swapped, slight lean)
-	# 3 = passing bounce (+1px upward)
-	_walk_frames.append(_render_wizard_frame(0, 1, 1, 0, 0, 1, 1))
-	_walk_frames.append(_render_wizard_frame(-1, 0, 2, 0, 0, 0, 0))
-	_walk_frames.append(_render_wizard_frame(0, 1, 3, 0, 0, 1, -1))
-	_walk_frames.append(_render_wizard_frame(-1, 0, 2, 0, 0, 0, 0))
-
-	# 5 Cast / Attack frames:
-	# 0 = anticipation pull-back
-	# 1 = wind-up peak + bright charge
-	# 2 = crisp forward staff thrust + arcane flare
-	# 3 = thrust hold / recoil
-	# 4 = recovery back to ready
-	_cast_frames.append(_render_wizard_frame(0, -1, 0, -3, -1, 2, -1))
-	_cast_frames.append(_render_wizard_frame(1, -1, 0, -2, -2, 3, -1))
-	_cast_frames.append(_render_wizard_frame(0, 1, 1, 4, -1, 4, 1))
-	_cast_frames.append(_render_wizard_frame(0, 1, 0, 2, 0, 3, 0))
-	_cast_frames.append(_render_wizard_frame(0, 0, 0, 1, 0, 1, 0))
-
-
-func _render_wizard_frame(
-	body_dy: int,
-	lean_x: int,
-	walk_pose: int,
-	staff_dx: int,
-	staff_dy: int,
-	orb_stage: int,
-	arm_swing: int
-) -> ImageTexture:
-	# Offscreen 28x32 pixel grid (character body centered around x=12, boots bottom at y=30)
-	var grid: Array[String] = []
+static func _make_grid() -> Array[String]:
+	var g: Array[String] = []
 	for _y in range(GRID_H):
-		grid.append(".".repeat(GRID_W))
-
-	var bx: int = 12 + lean_x
-	var by: int = body_dy
-
-	# 1. Grounded dark trousers & distinct stepping boots (rows 23..30)
-	match walk_pose:
-		1:
-			# Stride A: back boot trailing left (lifted 1px), front boot stepping forward right
-			_put_rect(grid, bx - 5, 24, 3, 2, "d")
-			_put_rect(grid, bx - 6, 26, 4, 3, "k")
-			_put_rect(grid, bx + 1, 24, 3, 3, "D")
-			_put_rect(grid, bx + 2, 27, 4, 3, "K")
-		2:
-			# Passing frame: legs crossing near center, lifted 1px for crisp upward bounce
-			_put_rect(grid, bx - 2, 23, 2, 3, "d")
-			_put_rect(grid, bx - 2, 26, 3, 3, "k")
-			_put_rect(grid, bx + 0, 23, 3, 3, "D")
-			_put_rect(grid, bx + 0, 26, 4, 3, "K")
-		3:
-			# Stride B: back boot stepping forward right, front boot trailing left (lifted 1px)
-			_put_rect(grid, bx + 1, 24, 3, 3, "d")
-			_put_rect(grid, bx + 2, 27, 4, 3, "k")
-			_put_rect(grid, bx - 4, 24, 3, 2, "D")
-			_put_rect(grid, bx - 5, 26, 4, 3, "K")
-		_:
-			# Standing grounded stance (clear dark trousers + two sturdy brown boots)
-			_put_rect(grid, bx - 3, 24, 3, 3, "d")
-			_put_rect(grid, bx - 4, 27, 4, 3, "k")
-			_put_rect(grid, bx + 1, 24, 3, 3, "D")
-			_put_rect(grid, bx + 1, 27, 4, 3, "K")
-
-	# 2. Back sleeve swinging slightly
-	var back_arm_x: int = bx - 6 - arm_swing
-	_put_rect(grid, back_arm_x, 18 + by, 2, 4, "r")
-	_put_rect(grid, back_arm_x, 22 + by, 2, 2, "S")
-
-	# 3. Tapered sturdy coat / tunic (rows 16..24, 1:2 head-to-body ratio, visible trouser split)
-	# Upper shoulders (7px wide) -> waist (9px) -> flared coat flaps (11px) with dark trouser peek
-	_put_rect(grid, bx - 3, 16 + by, 7, 2, "T") # vibrant teal collar/scarf
-	_put_rect(grid, bx - 3, 16 + by, 2, 2, "t")
-
-	# Main terracotta red tunic torso
-	_put_rect(grid, bx - 4, 18 + by, 9, 4, "R")
-	_put_rect(grid, bx - 4, 18 + by, 2, 4, "r")
-	# Flared coat hem flaps (leaving dark trousers visible at center-bottom!)
-	_put_rect(grid, bx - 5, 21 + by, 5, 3, "R")
-	_put_rect(grid, bx - 5, 21 + by, 2, 3, "r")
-	_put_rect(grid, bx + 1, 21 + by, 5, 3, "T")
-	_put_rect(grid, bx + 1, 21 + by, 1, 3, "t")
-	# Center trouser strip peeking cleanly between coat flaps
-	_put_rect(grid, bx + 0, 22 + by, 1, 3, "D")
-
-	# Mustard ochre belt/sash + warm patchwork pocket panel
-	_put_rect(grid, bx - 4, 20 + by, 9, 1, "g")
-	_put_rect(grid, bx - 1, 20 + by, 3, 1, "Y")
-	_put_rect(grid, bx - 4, 21 + by, 3, 3, "Y")
-	_put_rect(grid, bx - 4, 21 + by, 1, 3, "y")
-	_put_rect(grid, bx + 2, 18 + by, 3, 2, "T")
-
-	# 4. Minimal charming face under hat brim (rows 12..15 = 4-5px tall -> grounded 1:2 ratio)
-	_put_rect(grid, bx - 3, 12 + by, 7, 4, "S")
-	# Shadow strip directly beneath the hat brim
-	_put_rect(grid, bx - 3, 12 + by, 7, 1, "s")
-	_put_rect(grid, bx - 3, 12 + by, 1, 4, "s")
-	# Two simple dark vertical pixel eyes peeking from the brim shadow (1x2 each)
-	_put_px(grid, bx - 1, 13 + by, "O")
-	_put_px(grid, bx - 1, 14 + by, "O")
-	_put_px(grid, bx + 2, 13 + by, "O")
-	_put_px(grid, bx + 2, 14 + by, "O")
-
-	# 5. Slate/cobalt blue pointed hat (#2e6bd9) with muted gold band (rows 3..11)
-	# Slightly curved brim (row 10..11)
-	_put_rect(grid, bx - 7, 11 + by, 15, 1, "b")
-	_put_rect(grid, bx - 6, 10 + by, 13, 1, "B")
-	_put_rect(grid, bx + 2, 10 + by, 4, 1, "H")
-	# Muted gold band (row 9) + bright buckle
-	_put_rect(grid, bx - 4, 9 + by, 9, 1, "G")
-	_put_rect(grid, bx - 4, 9 + by, 2, 1, "g")
-	_put_px(grid, bx + 1, 9 + by, "Y")
-	_put_px(grid, bx + 2, 9 + by, "Y")
-	# Tapered pointed crown (rows 3..8) with gentle back-bent tip
-	_put_rect(grid, bx - 4, 8 + by, 9, 1, "B")
-	_put_rect(grid, bx - 4, 8 + by, 2, 1, "b")
-	_put_px(grid, bx + 3, 8 + by, "H")
-
-	_put_rect(grid, bx - 3, 7 + by, 7, 1, "B")
-	_put_rect(grid, bx - 3, 7 + by, 2, 1, "b")
-	_put_px(grid, bx + 2, 7 + by, "H")
-
-	_put_rect(grid, bx - 3, 6 + by, 6, 1, "B")
-	_put_rect(grid, bx - 3, 6 + by, 2, 1, "b")
-	_put_px(grid, bx + 1, 6 + by, "H")
-
-	_put_rect(grid, bx - 4, 5 + by, 6, 1, "B")
-	_put_rect(grid, bx - 4, 5 + by, 2, 1, "b")
-
-	_put_rect(grid, bx - 5, 4 + by, 5, 1, "B")
-	_put_rect(grid, bx - 5, 4 + by, 2, 1, "b")
-
-	_put_rect(grid, bx - 6, 3 + by, 3, 1, "b")
-	_put_px(grid, bx - 4, 3 + by, "B")
-
-	# 6. Front sleeve & hand gripping straight wooden staff
-	var staff_x: int = bx + 7 + staff_dx + (arm_swing if staff_dx == 0 else 0)
-	var staff_top_y: int = 11 + by + staff_dy
-	var staff_bot_y: int = 29 + staff_dy
-	var hand_x: int = clampi(staff_x - 1, bx + 3, GRID_W - 4)
-	var hand_y: int = 20 + by + staff_dy
-
-	# Front sleeve connecting shoulder to hand
-	_put_rect(grid, bx + 3, 18 + by, maxi(2, hand_x - (bx + 3) + 1), 3, "R")
-	_put_rect(grid, hand_x, hand_y, 2, 2, "S")
-
-	# Straight wooden staff (2px wide: wood + highlight edge) + gold ferrule ring at top
-	for sy in range(staff_top_y, mini(GRID_H - 1, staff_bot_y + 1)):
-		_put_px(grid, staff_x, sy, "W")
-		_put_px(grid, staff_x + 1, sy, "w")
-	_put_px(grid, staff_x, staff_top_y, "g")
-	_put_px(grid, staff_x + 1, staff_top_y, "G")
-
-	# Small glowing ember/crystal tip perched above ferrule
-	var orb_y: int = staff_top_y - 1
-	_put_rect(grid, staff_x, orb_y - 1, 2, 2, "E")
-	if orb_stage == 1:
-		_put_px(grid, staff_x + 1, orb_y - 1, "e")
-	elif orb_stage == 2:
-		_put_px(grid, staff_x, orb_y - 1, "e")
-		_put_px(grid, staff_x + 1, orb_y - 1, "C")
-	elif orb_stage == 3:
-		_put_rect(grid, staff_x - 1, orb_y - 2, 4, 3, "e")
-		_put_rect(grid, staff_x, orb_y - 1, 2, 2, "C")
-	elif orb_stage >= 4:
-		# Crisp cast thrust flare
-		_put_rect(grid, staff_x - 1, orb_y - 2, 4, 4, "M")
-		_put_rect(grid, staff_x, orb_y - 1, 2, 2, "C")
-		_put_px(grid, staff_x + 3, orb_y - 1, "e")
-		_put_px(grid, staff_x + 1, orb_y - 3, "e")
-		_put_px(grid, staff_x - 2, orb_y, "e")
-
-	# Bake pixel matrix into RGBA8 Image with automatic 1px crisp dark charcoal outline (#18141c)
-	return _bake_outlined_texture(grid, orb_stage >= 3)
+		g.append(".".repeat(GRID_W))
+	return g
 
 
-func _put_px(grid: Array[String], x: int, y: int, ch: String) -> void:
+static func _put(g: Array[String], x: int, y: int, ch: String) -> void:
 	if x < 1 or x >= GRID_W - 1 or y < 1 or y >= GRID_H - 1:
 		return
-	var row: String = grid[y]
-	grid[y] = row.substr(0, x) + ch + row.substr(x + 1)
+	var row: String = g[y]
+	g[y] = row.substr(0, x) + ch + row.substr(x + 1)
 
 
-func _put_rect(grid: Array[String], x: int, y: int, w: int, h: int, ch: String) -> void:
+static func _rect(g: Array[String], x: int, y: int, w: int, h: int, ch: String) -> void:
 	for dy in range(h):
 		for dx in range(w):
-			_put_px(grid, x + dx, y + dy, ch)
+			_put(g, x + dx, y + dy, ch)
 
 
-func _bake_outlined_texture(grid: Array[String], glow_halo: bool) -> ImageTexture:
+static func _render_pose(
+	body_dy: int,
+	lean_x: int,
+	leg_pose: int,
+	staff_dx: int,
+	staff_dy: int,
+	arm_swing: int,
+	cloak_sway: int,
+	squint_eyes: bool
+) -> CanvasTexture:
+	var g: Array[String] = _make_grid()
+	var bx: int = PIVOT_X + lean_x
+	var by: int = body_dy
+
+	# 1. Grounded dark slate trousers & small brown boots (rows 25..32)
+	match leg_pose:
+		1: # Contact A (right leg forward, left leg back)
+			_rect(g, bx - 5, 26, 3, 3, "d")
+			_rect(g, bx - 6, 29, 4, 3, "k")
+			_rect(g, bx + 2, 26, 3, 4, "D")
+			_rect(g, bx + 2, 30, 4, 3, "K")
+			_put(g, bx + 5, 31, "c")
+		2: # Down/recoil A
+			_rect(g, bx - 4, 27, 3, 3, "d")
+			_rect(g, bx - 5, 30, 4, 3, "k")
+			_rect(g, bx + 1, 27, 3, 3, "D")
+			_rect(g, bx + 2, 30, 4, 3, "K")
+			_put(g, bx + 5, 31, "c")
+		3: # Passing lift A
+			_rect(g, bx - 2, 25, 3, 4, "d")
+			_rect(g, bx - 2, 29, 3, 3, "k")
+			_rect(g, bx + 0, 26, 3, 4, "D")
+			_rect(g, bx + 0, 30, 4, 3, "K")
+			_put(g, bx + 3, 31, "c")
+		4: # Contact B (left leg forward, right leg back)
+			_rect(g, bx + 2, 26, 3, 4, "d")
+			_rect(g, bx + 2, 30, 4, 3, "k")
+			_rect(g, bx - 4, 26, 3, 3, "D")
+			_rect(g, bx - 5, 29, 4, 3, "K")
+			_put(g, bx - 2, 30, "c")
+		5: # Down/recoil B
+			_rect(g, bx + 1, 27, 3, 3, "d")
+			_rect(g, bx + 1, 30, 4, 3, "k")
+			_rect(g, bx - 3, 27, 3, 3, "D")
+			_rect(g, bx - 4, 30, 4, 3, "K")
+		6: # Passing lift B
+			_rect(g, bx + 0, 26, 3, 4, "d")
+			_rect(g, bx + 0, 30, 4, 3, "k")
+			_rect(g, bx - 2, 25, 3, 4, "D")
+			_rect(g, bx - 2, 29, 4, 3, "K")
+			_put(g, bx + 1, 30, "c")
+		7: # Hurt braced stance
+			_rect(g, bx - 5, 27, 3, 3, "d")
+			_rect(g, bx - 6, 30, 4, 3, "k")
+			_rect(g, bx + 2, 27, 3, 3, "D")
+			_rect(g, bx + 2, 30, 4, 3, "K")
+		_: # Grounded idle stance
+			_rect(g, bx - 3, 26, 3, 4, "d")
+			_rect(g, bx - 4, 30, 4, 3, "k")
+			_rect(g, bx + 1, 26, 3, 4, "D")
+			_rect(g, bx + 1, 30, 4, 3, "K")
+			_put(g, bx + 4, 31, "c")
+
+	# 2. Trailing teal cloak back hem & swinging back arm
+	_rect(g, bx - 6 - cloak_sway, 21 + by, 3, 5, "t")
+	var back_arm_x: int = bx - 6 - arm_swing
+	_rect(g, back_arm_x, 19 + by, 2, 4, "r")
+	_rect(g, back_arm_x, 23 + by, 2, 2, "S")
+
+	# 3. Layered Tunic & Travel Cloak (rows 17..26 — grounded 1:2 ratio)
+	# Terracotta tunic body
+	_rect(g, bx - 4, 19 + by, 9, 6, "R")
+	_rect(g, bx - 4, 19 + by, 2, 6, "r")
+	_rect(g, bx + 2, 19 + by, 2, 3, "E")
+	# Muted ochre layered lower tunic trim & split front flaps
+	_rect(g, bx - 5, 24 + by, 5, 3, "Y")
+	_rect(g, bx - 5, 24 + by, 2, 3, "y")
+	_rect(g, bx + 1, 24 + by, 5, 3, "T")
+	_put(g, bx + 1, 24 + by, "t")
+	_rect(g, bx + 2, 26 + by, 4, 1, "Y")
+	_put(g, bx, 25 + by, "D") # trouser peek between coat flaps
+
+	# Dark brown leather belt & diagonal satchel strap
+	_rect(g, bx - 4, 22 + by, 9, 2, "M")
+	_rect(g, bx - 4, 23 + by, 9, 1, "m")
+	_put(g, bx + 1, 22 + by, "Y")
+	_put(g, bx - 1, 20 + by, "M")
+	_put(g, bx, 21 + by, "M")
+
+	# Layered deep-teal shoulder cape / mantle wrapping collar (rows 17..20)
+	_rect(g, bx - 4, 17 + by, 9, 3, "T")
+	_rect(g, bx - 4, 17 + by, 2, 3, "t")
+	_rect(g, bx - 2, 17 + by, 4, 1, "L")
+	_put(g, bx - 1, 20 + by, "T")
+	_put(g, bx + 1, 20 + by, "T")
+
+	# 4. Minimal expressive RPG face beneath hat brim (rows 13..16)
+	_rect(g, bx - 3, 13 + by, 7, 4, "S")
+	_rect(g, bx - 3, 13 + by, 7, 1, "s")
+	_rect(g, bx - 3, 13 + by, 1, 4, "s")
+	if squint_eyes:
+		_put(g, bx - 1, 15 + by, "O")
+		_put(g, bx, 14 + by, "O")
+		_put(g, bx + 2, 14 + by, "O")
+		_put(g, bx + 3, 15 + by, "O")
+	else:
+		# Two readable dark vertical pixel eyes
+		_put(g, bx - 1, 14 + by, "O")
+		_put(g, bx - 1, 15 + by, "O")
+		_put(g, bx + 2, 14 + by, "O")
+		_put(g, bx + 2, 15 + by, "O")
+
+	# 5. Plain Blue Pointed Wizard Hat (rows 4..12 — NO bands, stars, moons, or buckles!)
+	# Curved cloth brim (rows 11..12)
+	_rect(g, bx - 7, 12 + by, 15, 1, "h")
+	_rect(g, bx - 6, 11 + by, 13, 1, "B")
+	_rect(g, bx - 6, 11 + by, 3, 1, "b")
+	_rect(g, bx + 1, 11 + by, 5, 1, "H")
+	# Natural cloth crease fold above brim (row 10 — pure blue cloth shadow, no band!)
+	_rect(g, bx - 4, 10 + by, 9, 1, "b")
+	_rect(g, bx - 1, 10 + by, 4, 1, "B")
+	# Tapered cloth cone curving gently backward at tip (rows 4..9)
+	_rect(g, bx - 4, 9 + by, 9, 1, "B")
+	_rect(g, bx - 4, 9 + by, 2, 1, "b")
+	_rect(g, bx + 2, 9 + by, 2, 1, "H")
+
+	_rect(g, bx - 3, 8 + by, 7, 1, "B")
+	_rect(g, bx - 3, 8 + by, 2, 1, "b")
+	_put(g, bx + 2, 8 + by, "H")
+
+	_rect(g, bx - 3, 7 + by, 6, 1, "B")
+	_rect(g, bx - 3, 7 + by, 2, 1, "b")
+	_put(g, bx + 1, 7 + by, "H")
+
+	_rect(g, bx - 4, 6 + by, 5, 1, "B")
+	_rect(g, bx - 4, 6 + by, 2, 1, "b")
+	_put(g, bx, 6 + by, "H")
+
+	_rect(g, bx - 5, 5 + by, 4, 1, "B")
+	_rect(g, bx - 5, 5 + by, 2, 1, "b")
+
+	_rect(g, bx - 6 + clampi(cloak_sway, -1, 1), 4 + by, 3, 1, "b")
+	_put(g, bx - 5 + clampi(cloak_sway, -1, 1), 4 + by, "B")
+
+	# 6. Front sleeve, hand, and Plain Straight Wooden Staff (NO gem or ornamentation!)
+	var staff_x: int = clampi(bx + 7 + staff_dx + (arm_swing if staff_dx == 0 else 0), bx + 4, GRID_W - 4)
+	var staff_top_y: int = 9 + by + staff_dy
+	var staff_bot_y: int = 32 + mini(0, staff_dy)
+	var hand_x: int = clampi(staff_x - 1, bx + 3, GRID_W - 5)
+	var hand_y: int = 21 + by + staff_dy
+
+	_rect(g, bx + 3, 19 + by, maxi(2, hand_x - (bx + 3) + 1), 3, "R")
+	_put(g, bx + 3, 19 + by, "E")
+	_rect(g, hand_x, hand_y, 2, 2, "S")
+
+	# Plain straight hand-carved wooden staff (2px wide: highlight grain + dark wood edge)
+	for sy in range(maxi(2, staff_top_y), mini(GRID_H - 2, staff_bot_y + 1)):
+		if sy == hand_y or sy == hand_y + 1:
+			continue
+		_put(g, staff_x, sy, "v" if sy < staff_top_y + 6 else "W")
+		_put(g, staff_x + 1, sy, "w")
+	# Clean flat carved wood top bevel
+	_put(g, staff_x, maxi(2, staff_top_y), "v")
+	_put(g, staff_x + 1, maxi(2, staff_top_y), "W")
+
+	return _bake_character_tex(g)
+
+
+static func _render_death_frame(stage: int) -> CanvasTexture:
+	if stage == 0:
+		return _render_pose(2, -2, 7, -1, 1, -1, -1, true)
+	var g: Array[String] = _make_grid()
+	var bx: int = PIVOT_X
+	if stage == 1:
+		# Dropping to knees, head bowed
+		_rect(g, bx - 4, 29, 8, 4, "d")
+		_rect(g, bx - 5, 31, 4, 2, "k")
+		_rect(g, bx + 2, 31, 4, 2, "K")
+		_rect(g, bx - 4, 22, 9, 7, "R")
+		_rect(g, bx - 4, 20, 9, 3, "T")
+		_rect(g, bx - 4, 26, 9, 2, "Y")
+		_rect(g, bx - 3, 17, 6, 3, "s")
+		_rect(g, bx - 6, 15, 13, 2, "B")
+		_rect(g, bx - 4, 11, 7, 4, "B")
+		_rect(g, bx - 5, 9, 4, 2, "b")
+		# Tilted wooden staff
+		for i in range(14):
+			_put(g, bx + 5 + i / 3, 18 + i, "W")
+			_put(g, bx + 6 + i / 3, 18 + i, "w")
+	elif stage == 2:
+		# Pitching forward onto hands & knees, staff falling flat
+		_rect(g, bx - 6, 29, 11, 4, "d")
+		_rect(g, bx - 5, 24, 11, 6, "R")
+		_rect(g, bx - 3, 23, 9, 3, "T")
+		_rect(g, bx - 5, 28, 5, 2, "Y")
+		_rect(g, bx + 2, 20, 9, 2, "B")
+		_rect(g, bx + 1, 17, 7, 3, "B")
+		_rect(g, bx - 1, 15, 4, 2, "b")
+		_rect(g, bx + 3, 31, 13, 2, "W")
+	elif stage == 3:
+		# Collapsing prone in cloak
+		_rect(g, bx - 8, 28, 15, 5, "T")
+		_rect(g, bx - 7, 29, 12, 4, "R")
+		_rect(g, bx - 8, 31, 4, 2, "k")
+		_rect(g, bx + 4, 26, 8, 5, "B")
+		_rect(g, bx + 5, 25, 6, 2, "H")
+		_rect(g, bx + 2, 32, 14, 1, "W")
+		_rect(g, bx + 2, 33, 14, 1, "w")
+	else:
+		# Resting fallen wizard & plain wooden staff on ground
+		_rect(g, bx - 9, 29, 15, 4, "T")
+		_rect(g, bx - 8, 30, 12, 3, "R")
+		_rect(g, bx - 6, 31, 5, 2, "Y")
+		_rect(g, bx - 10, 31, 3, 2, "k")
+		_rect(g, bx + 4, 28, 9, 4, "B")
+		_rect(g, bx + 5, 27, 6, 2, "H")
+		_rect(g, bx + 1, 32, 15, 1, "v")
+		_rect(g, bx + 1, 33, 15, 1, "w")
+	return _bake_character_tex(g)
+
+
+static func _bake_character_tex(grid: Array[String]) -> CanvasTexture:
 	var img := Image.create(GRID_W, GRID_H, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-
+	img.fill(Color(0, 0, 0, 0))
 	var outline_col: Color = PALETTE["O"]
 
-	# Pass 1: 4-connected crisp 1px dark charcoal outline around all solid pixels
-	# (skip outlining pure flare pixels M so magic glow stays luminous)
 	for y in range(GRID_H):
 		for x in range(GRID_W):
 			if grid[y][x] != ".":
 				continue
-			var touches_solid: bool = false
-			for offset in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
-				var nx: int = x + offset.x
-				var ny: int = y + offset.y
-				if nx >= 0 and nx < GRID_W and ny >= 0 and ny < GRID_H:
-					var nch: String = grid[ny][nx]
-					if nch != "." and nch != "M":
-						touches_solid = true
-						break
-			if touches_solid:
+			var touches := false
+			for off in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+				var nx: int = x + off.x
+				var ny: int = y + off.y
+				if nx >= 0 and nx < GRID_W and ny >= 0 and ny < GRID_H and grid[ny][nx] != ".":
+					touches = true
+					break
+			if touches:
 				img.set_pixel(x, y, outline_col)
 
-	# Pass 2: Paint interior pixels from palette
 	for y in range(GRID_H):
 		for x in range(GRID_W):
 			var ch: String = grid[y][x]
-			if ch == ".":
-				continue
-			var col: Color = PALETTE.get(ch, outline_col)
-			if glow_halo and ch == "M":
-				col.a = 0.85
-			img.set_pixel(x, y, col)
+			if ch != ".":
+				img.set_pixel(x, y, PALETTE.get(ch, outline_col))
 
-	return ImageTexture.create_from_image(img)
+	return PixelPipeline.make_canvas_tex(img, 1.55, false)

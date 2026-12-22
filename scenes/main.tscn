@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/arena_bg.gd" id="2_arena"]
@@ -7,52 +7,97 @@
 [ext_resource type="Script" path="res://scripts/spell_caster.gd" id="5_caster"]
 [ext_resource type="PackedScene" path="res://scenes/ui/level_up_ui.tscn" id="6_lui"]
 [ext_resource type="Script" path="res://scripts/atmosphere_layer.gd" id="7_atmo"]
+[ext_resource type="Script" path="res://scripts/visual/particle_pool.gd" id="8_pool"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
 
-[node name="ArenaBg" type="Node2D" parent="."]
+[node name="WorldCanvas" type="CanvasLayer" parent="."]
+layer = 0
+
+[node name="WorldViewportContainer" type="SubViewportContainer" parent="WorldCanvas"]
+texture_filter = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+stretch_shrink = 3
+
+[node name="WorldViewport" type="SubViewport" parent="WorldCanvas/WorldViewportContainer"]
+handle_input_locally = false
+snap_2d_transforms_to_pixel = true
+snap_2d_vertices_to_pixel = true
+canvas_item_default_texture_filter = 0
+size = Vector2i(480, 270)
+render_target_update_mode = 4
+
+[node name="ArenaBg" type="Node2D" parent="WorldCanvas/WorldViewportContainer/WorldViewport"]
 script = ExtResource("2_arena")
 
-[node name="Pickups" type="Node2D" parent="."]
+[node name="GroundFX" type="Node2D" parent="WorldCanvas/WorldViewportContainer/WorldViewport"]
+z_index = -30
 
-[node name="Enemies" type="Node2D" parent="."]
+[node name="YSortedWorld" type="Node2D" parent="WorldCanvas/WorldViewportContainer/WorldViewport"]
+y_sort_enabled = true
 
-[node name="Projectiles" type="Node2D" parent="."]
+[node name="Player" parent="WorldCanvas/WorldViewportContainer/WorldViewport/YSortedWorld" instance=ExtResource("3_player")]
 
-[node name="FX" type="Node2D" parent="."]
+[node name="CombatEffects" type="Node2D" parent="WorldCanvas/WorldViewportContainer/WorldViewport"]
+z_index = 20
 
-[node name="Player" parent="." instance=ExtResource("3_player")]
+[node name="ParticlePool" type="Node2D" parent="WorldCanvas/WorldViewportContainer/WorldViewport/CombatEffects"]
+script = ExtResource("8_pool")
+
+[node name="Projectiles" type="Node2D" parent="WorldCanvas/WorldViewportContainer/WorldViewport/CombatEffects"]
+
+[node name="FX" type="Node2D" parent="WorldCanvas/WorldViewportContainer/WorldViewport/CombatEffects"]
+
+[node name="ForegroundEnv" type="Node2D" parent="WorldCanvas/WorldViewportContainer/WorldViewport"]
+z_index = 30
 
 [node name="SpellCaster" type="Node" parent="."]
 script = ExtResource("5_caster")
 
 [node name="Atmosphere" type="CanvasLayer" parent="."]
-layer = 0
+layer = 2
 script = ExtResource("7_atmo")
 
 [node name="HUD" type="CanvasLayer" parent="."]
+layer = 5
 process_mode = 3
 
 [node name="TopLeft" type="MarginContainer" parent="HUD"]
 anchors_preset = 0
-offset_left = 16.0
-offset_top = 14.0
-offset_right = 420.0
-offset_bottom = 148.0
+offset_left = 18.0
+offset_top = 15.0
+offset_right = 480.0
+offset_bottom = 192.0
 
 [node name="VBox" type="VBoxContainer" parent="HUD/TopLeft"]
 layout_mode = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 6
 
-[node name="HPBar" type="ProgressBar" parent="HUD/TopLeft/VBox"]
-custom_minimum_size = Vector2(248, 24)
+[node name="HPRow" type="HBoxContainer" parent="HUD/TopLeft/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HPIcon" type="TextureRect" parent="HUD/TopLeft/VBox/HPRow"]
+custom_minimum_size = Vector2(30, 24)
+layout_mode = 2
+size_flags_vertical = 4
+stretch_mode = 3
+
+[node name="HPBar" type="ProgressBar" parent="HUD/TopLeft/VBox/HPRow"]
+custom_minimum_size = Vector2(252, 26)
 layout_mode = 2
 size_flags_horizontal = 0
 value = 100.0
 show_percentage = false
 
-[node name="HPLabel" type="Label" parent="HUD/TopLeft/VBox/HPBar"]
+[node name="HPLabel" type="Label" parent="HUD/TopLeft/VBox/HPRow/HPBar"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -60,19 +105,29 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.95, 0.91, 0.84, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 13
 text = "HP  100 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="XPBar" type="ProgressBar" parent="HUD/TopLeft/VBox"]
-custom_minimum_size = Vector2(248, 17)
+[node name="XPRow" type="HBoxContainer" parent="HUD/TopLeft/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="XPIcon" type="TextureRect" parent="HUD/TopLeft/VBox/XPRow"]
+custom_minimum_size = Vector2(30, 21)
+layout_mode = 2
+size_flags_vertical = 4
+stretch_mode = 3
+
+[node name="XPBar" type="ProgressBar" parent="HUD/TopLeft/VBox/XPRow"]
+custom_minimum_size = Vector2(252, 20)
 layout_mode = 2
 size_flags_horizontal = 0
 value = 0.0
 show_percentage = false
 
-[node name="XPLabel" type="Label" parent="HUD/TopLeft/VBox/XPBar"]
+[node name="XPLabel" type="Label" parent="HUD/TopLeft/VBox/XPRow/XPBar"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -80,59 +135,67 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.92, 0.96, 1, 0.92)
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 11
 text = "XP  0 / 30"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="InfoLabel" type="Label" parent="HUD/TopLeft/VBox"]
+[node name="StatusRow" type="HBoxContainer" parent="HUD/TopLeft/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.80, 0.72, 0.92)
+theme_override_constants/separation = 6
+
+[node name="OrbIcon" type="TextureRect" parent="HUD/TopLeft/VBox/StatusRow"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+size_flags_vertical = 4
+stretch_mode = 3
+
+[node name="InfoLabel" type="Label" parent="HUD/TopLeft/VBox/StatusRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.80, 0.72, 0.95)
 theme_override_font_sizes/font_size = 13
 text = "LV 1  •  WAVE 1  •  PTS 0"
 
 [node name="ActiveSlotsRow" type="HBoxContainer" parent="HUD/TopLeft/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
 [node name="ActiveSlotsLabel" type="Label" parent="HUD/TopLeft/VBox"]
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.84, 0.60, 0.92)
-theme_override_font_sizes/font_size = 12
 text = "[ - ] [ - ] [ - ] [ - ]   •   Res 0/3"
 
 [node name="TopRight" type="HBoxContainer" parent="HUD"]
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -520.0
-offset_top = 14.0
-offset_right = -16.0
-offset_bottom = 58.0
+offset_left = -560.0
+offset_top = 15.0
+offset_right = -18.0
+offset_bottom = 63.0
 grow_horizontal = 0
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 alignment = 2
 
 [node name="DebugBonusPtsButton" type="Button" parent="HUD/TopRight"]
 visible = false
-custom_minimum_size = Vector2(92, 38)
+custom_minimum_size = Vector2(98, 42)
 layout_mode = 2
 text = "+5 PTS"
 
 [node name="DebugLevelButton" type="Button" parent="HUD/TopRight"]
 visible = false
-custom_minimum_size = Vector2(92, 38)
+custom_minimum_size = Vector2(98, 42)
 layout_mode = 2
 text = "+1 LV"
 
 [node name="GrimoireButton" type="Button" parent="HUD/TopRight"]
-custom_minimum_size = Vector2(138, 42)
+custom_minimum_size = Vector2(156, 46)
 layout_mode = 2
 text = "GRIMOIRE"
 
 [node name="DebugToggleButton" type="Button" parent="HUD/TopRight"]
-custom_minimum_size = Vector2(38, 38)
+custom_minimum_size = Vector2(42, 42)
 layout_mode = 2
 size_flags_vertical = 4
 tooltip_text = "Toggle Debug Controls"
@@ -144,13 +207,13 @@ visible = false
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -220.0
-offset_top = 16.0
-offset_right = 220.0
-offset_bottom = 54.0
+offset_left = -240.0
+offset_top = 18.0
+offset_right = 240.0
+offset_bottom = 56.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(0.98, 0.88, 0.56, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 16
 text = "Level Up!"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -159,10 +222,10 @@ vertical_alignment = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 24.0
-offset_top = -204.0
-offset_right = 204.0
-offset_bottom = -24.0
+offset_left = 27.0
+offset_top = -216.0
+offset_right = 216.0
+offset_bottom = -27.0
 grow_vertical = 0
 
 [node name="StartPickerPanel" type="PanelContainer" parent="HUD"]
@@ -172,46 +235,46 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -310.0
-offset_top = -138.0
-offset_right = 310.0
-offset_bottom = 138.0
+offset_left = -350.0
+offset_top = -156.0
+offset_right = 350.0
+offset_bottom = 156.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Margin" type="MarginContainer" parent="HUD/StartPickerPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_left = 21
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 21
+theme_override_constants/margin_bottom = 18
 
 [node name="VBox" type="VBoxContainer" parent="HUD/StartPickerPanel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 14
 alignment = 1
 
 [node name="Title" type="Label" parent="HUD/StartPickerPanel/Margin/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.94, 0.89, 0.78, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 24
 text = "CHOOSE STARTING ELEMENT"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="HUD/StartPickerPanel/Margin/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.76, 0.78, 0.80, 0.88)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 13
 text = "Pick one base spell to begin the run."
 horizontal_alignment = 1
 
 [node name="ElementsRow" type="HBoxContainer" parent="HUD/StartPickerPanel/Margin/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 14
 alignment = 1
 
 [node name="PickFireBtn" type="Button" parent="HUD/StartPickerPanel/Margin/VBox/ElementsRow"]
-custom_minimum_size = Vector2(128, 96)
+custom_minimum_size = Vector2(146, 114)
 layout_mode = 2
 text = "FIRE
 Burn"
@@ -219,7 +282,7 @@ icon_alignment = 1
 vertical_icon_alignment = 0
 
 [node name="PickWaterBtn" type="Button" parent="HUD/StartPickerPanel/Margin/VBox/ElementsRow"]
-custom_minimum_size = Vector2(128, 96)
+custom_minimum_size = Vector2(146, 114)
 layout_mode = 2
 text = "WATER
 Slow"
@@ -227,7 +290,7 @@ icon_alignment = 1
 vertical_icon_alignment = 0
 
 [node name="PickEarthBtn" type="Button" parent="HUD/StartPickerPanel/Margin/VBox/ElementsRow"]
-custom_minimum_size = Vector2(128, 96)
+custom_minimum_size = Vector2(146, 114)
 layout_mode = 2
 text = "EARTH
 Knock"
@@ -235,7 +298,7 @@ icon_alignment = 1
 vertical_icon_alignment = 0
 
 [node name="PickWindBtn" type="Button" parent="HUD/StartPickerPanel/Margin/VBox/ElementsRow"]
-custom_minimum_size = Vector2(128, 96)
+custom_minimum_size = Vector2(146, 114)
 layout_mode = 2
 text = "WIND
 Pierce"
@@ -251,27 +314,27 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -180.0
-offset_top = -92.0
-offset_right = 180.0
-offset_bottom = 92.0
+offset_left = -195.0
+offset_top = -98.0
+offset_right = 195.0
+offset_bottom = 98.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="VBox" type="VBoxContainer" parent="HUD/GameOverPanel"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 16
 alignment = 1
 
 [node name="Title" type="Label" parent="HUD/GameOverPanel/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.94, 0.89, 0.78, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 24
 text = "YOU WERE DEFEATED"
 horizontal_alignment = 1
 
 [node name="RestartButton" type="Button" parent="HUD/GameOverPanel/VBox"]
-custom_minimum_size = Vector2(180, 44)
+custom_minimum_size = Vector2(192, 48)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "RESTART"
