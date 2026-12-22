@@ -15,6 +15,10 @@ var reserve_slots: Array[String] = ["", "", ""]
 
 var level: int = 1
 var points: int = 0
+var xp: int = 0
+var xp_to_next: int = 30
+var kills: int = 0
+var wave: int = 1
 var discovered_recipes: Dictionary = {} # result_id -> true
 
 
@@ -27,6 +31,10 @@ func reset_run() -> void:
 	reserve_slots = ["", "", ""]
 	level = 1
 	points = 0
+	xp = 0
+	xp_to_next = 30
+	kills = 0
+	wave = 1
 	slots_changed.emit()
 	stats_changed.emit()
 
@@ -34,7 +42,35 @@ func reset_run() -> void:
 func grant_level_up() -> void:
 	level += 1
 	points += 1
+	xp_to_next = 30 + (level - 1) * 18
 	stats_changed.emit()
+
+
+func grant_bonus_points(amount: int) -> void:
+	points += maxi(0, amount)
+	stats_changed.emit()
+
+
+func add_xp(amount: int) -> bool:
+	xp += maxi(0, amount)
+	var leveled_up: bool = false
+	while xp >= xp_to_next:
+		xp -= xp_to_next
+		level += 1
+		points += 1
+		xp_to_next = 30 + (level - 1) * 18
+		leveled_up = true
+	stats_changed.emit()
+	return leveled_up
+
+
+func record_kill() -> bool:
+	kills += 1
+	var new_wave: int = 1 + int(kills / 10)
+	var wave_up: bool = new_wave > wave
+	wave = new_wave
+	stats_changed.emit()
+	return wave_up
 
 
 func get_slot_spell(kind: String, index: int) -> String:

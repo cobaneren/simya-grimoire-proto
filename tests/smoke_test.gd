@@ -107,16 +107,20 @@ func _run() -> void:
 		_fail("Enemies container node not found")
 	else:
 		var weak_count := 0
+		var fast_count := 0
 		var tank_count := 0
 		for child in enemies_root.get_children():
 			if child is Enemy:
-				if (child as Enemy).kind == Enemy.EnemyKind.TANK:
-					tank_count += 1
-				else:
-					weak_count += 1
-		print("SMOKE_TEST_INFO: Spawned enemies: %d weak, %d tank" % [weak_count, tank_count])
-		if weak_count < 1 or tank_count < 1:
-			_fail("Expected weak and tank enemies, got %d weak, %d tank" % [weak_count, tank_count])
+				match (child as Enemy).kind:
+					Enemy.EnemyKind.TANK:
+						tank_count += 1
+					Enemy.EnemyKind.FAST:
+						fast_count += 1
+					_:
+						weak_count += 1
+		print("SMOKE_TEST_INFO: Spawned enemies: %d weak, %d fast, %d tank" % [weak_count, fast_count, tank_count])
+		if weak_count < 1 or fast_count < 1 or tank_count < 1:
+			_fail("Expected weak, fast, and tank enemies, got %d weak, %d fast, %d tank" % [weak_count, fast_count, tank_count])
 
 	# 7. Player movement via joystick
 	var player := main_node.get_node_or_null("Player") as Player
